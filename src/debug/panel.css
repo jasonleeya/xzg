@@ -1,0 +1,152 @@
+.editing #debug {
+  display: none;
+}
+#debug svg {
+  fill: currentColor;
+}
+#debugPanel {
+  --top: calc(max(24px, env(safe-area-inset-top)) + 56px);
+  top: var(--top);
+  width: min(348px, 100vw - 2 * var(--pad));
+  max-height: calc(100dvh - var(--top) - max(12px, env(safe-area-inset-bottom)));
+  padding: 14px 16px 16px;
+  z-index: 3;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #51675f transparent;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+#debugPanel button {
+  font-size: 12px;
+  min-height: 30px;
+}
+#debugPanel button:enabled:hover {
+  background: #ffffff25;
+}
+#debugPanel #debugClose {
+  font:
+    22px/1 'Segoe UI',
+    sans-serif;
+  width: 30px;
+  height: 30px;
+  background: transparent;
+}
+#debugPanel .scope,
+#debugPanel .readings,
+#debugPanel .actions {
+  display: grid;
+  gap: 6px;
+}
+#debugPanel .scope {
+  margin: 10px 0;
+  grid-template-columns: 4fr 5fr;
+}
+#debugPanel .readings {
+  grid-template-columns: repeat(3, 1fr);
+  background: #091a1999;
+  border-radius: 12px;
+  text-align: center;
+  color: #bed1ca;
+  font-size: 12px;
+  padding: 10px 0;
+}
+#debugPanel .readings b {
+  display: block;
+  margin-top: 3px;
+  font-size: 16px;
+  color: var(--accent);
+  font-weight: 600;
+}
+#debugPanel fieldset {
+  min-width: 0;
+  margin: 12px 0 14px;
+  padding: 0;
+  border: 0;
+}
+#debugPanel fieldset:disabled {
+  opacity: 0.45;
+}
+#debugPanel .line {
+  gap: 6px;
+}
+#debugPanel label {
+  margin: 0;
+}
+#debugPanel > label {
+  gap: 8px;
+  margin: 6px 0;
+}
+#debugPanel > label span {
+  width: 1em;
+  color: #c0d7cd;
+}
+#debugPanel input[type='number'] {
+  font: inherit;
+  margin-left: auto;
+  border: 1px solid #ffffff20;
+  border-radius: 8px;
+  height: 30px;
+  width: 76px;
+  cursor: text;
+  background: #243832;
+  color: var(--ink);
+  text-align: right;
+  padding: 0 5px;
+}
+#debugPanel #debugSatietyRange {
+  flex: 1;
+  min-width: 0;
+  margin: 0 4px;
+}
+#debugPanel #debugSatiety {
+  width: 58px;
+}
+#debugPanel .actions {
+  margin-top: 10px;
+  grid-template-columns: 5fr 4fr 6fr;
+}
+#debugPanel .actions button {
+  padding-inline: 4px;
+  border-radius: 9px;
+}
+#debugPanel #debugEmpty {
+  background-color: var(--accent);
+  color: #123729;
+  font-weight: 600;
+}
+#debugPanel #debugEmpty:enabled:hover {
+  background-color: #deffed;
+}
+#debugPanel .settings-heading,
+#debugPanel .panel-bottom {
+  border-top: 1px solid #ffffff20;
+  padding-top: 10px;
+}
+#debugPanel .settings-heading strong {
+  font-size: 14px;
+}
+#debugPanel .panel-bottom {
+  margin-top: 12px;
+  font-size: 12px;
+  color: #bed1ca;
+}
+#debugPanel #debugClearFood {
+  color: #ffd6ad;
+}
+@media (max-width: 640px), (max-height: 500px) {
+  #debugPanel {
+    --top: calc(max(15px, env(safe-area-inset-top)) + 47px);
+    padding: 10px 12px 12px;
+  }
+}
+@media (max-width: 340px) {
+  #debugPanel {
+    right: 8px;
+    width: calc(100vw - 16px);
+  }
+  #debugPanel .actions button {
+    white-space: normal;
+  }
+}

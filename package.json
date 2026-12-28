@@ -1,0 +1,26 @@
+{
+  "name": "aquarium-study",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test tests/terrain.test.mjs tests/swimming.test.mjs tests/layers.test.mjs tests/drop.test.mjs",
+    "test:browser": "node tests/browser.mjs",
+    "test:aquascape": "node tests/aquascape.mjs",
+    "test:debug": "node tests/debug.mjs http://127.0.0.1:5173/",
+    "test:editor": "node tests/editor.mjs",
+    "format": "prettier --write src scripts tests index.html package.json vite.config.js"
+  },
+  "dependencies": {
+    "@phosphor-icons/core": "2.1.1",
+    "three": "0.175.0"
+  },
+  "devDependencies": {
+    "playwright-core": "1.52.0",
+    "prettier": "3.5.3",
+    "vite": "8.4.6"
+  }
+}

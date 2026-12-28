@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>溪境 · 养鱼模拟器</title>
+    <link rel="icon" href="./assets/fish.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./src/style.css" />
+    <link rel="stylesheet" href="./src/hints.css" />
+    <link rel="stylesheet" href="./src/editor/editor.css" />
+  </head>
+  <body>
+    <canvas id="scene" aria-label="可旋转的三维水草缸，拖动旋转，滚轮缩放，点击水面制造涟漪"></canvas>
+    <div class="shade"></div>
+    <header>
+      <div class="logo">@fish-simple@<span>溪境</span><small>AQUARIUM</small></div>
+      <nav aria-label="场景操作">
+        <button id="pause" title="暂停动画（空格）" aria-label="暂停动画">@pause@</button>
+        <button id="settings" title="水体设置" aria-label="水体设置" aria-expanded="false">
+          @sliders-horizontal@
+        </button>
+        <button id="fullscreen" title="全屏（F）" aria-label="全屏">@corners-out@</button>
+      </nav>
+    </header>
+    <aside id="options" hidden>
+      <div class="line">
+        <strong>水体设置</strong><button aria-label="关闭设置" id="close">@x@</button>
+      </div>
+      <label>折射与菲涅尔反射<input type="checkbox" checked id="optics" role="switch" /></label>
+      <label for="tint">水体染色<output id="tintValue" for="tint">0%</output></label>
+      <input type="range" min="0" max="100" value="0" id="tint" aria-label="水体染色" />
+      <label for="wave">水面波动<output id="amount" for="wave">35%</output></label>
+      <input type="range" min="0" max="100" value="35" id="wave" aria-label="水面波动" />
+      <label for="feedType">投喂饲料</label>
+      <select id="feedType" aria-label="饲料类型">
+        <option value="mixed">混合颗粒</option>
+        <option value="floating">浮水颗粒</option>
+        <option value="sinking">沉底颗粒</option>
+      </select>
+      <p>暂停后切换光学效果，可以对比同一条鱼在缸角两侧的成像。</p>
+      <div class="line">
+        <button id="reset">恢复默认</button><button id="hide">@eye-slash@ 隐藏界面</button>
+      </div>
+    </aside>
+    <footer>
+      <div class="dock">
+        <div class="views" role="group" aria-label="观察视角">
+          <button data-view="0" aria-pressed="true" title="恢复全景（1）">@cube@全景</button>
+          <button data-view="1" aria-pressed="false" title="正面（2）">@rectangle@正面</button>
+          <button data-view="2" aria-pressed="false" title="侧面（3）">@perspective@侧面</button>
+          <button data-view="3" aria-pressed="false" title="俯视（4）">@waves@俯视</button>
+        </div>
+        <div class="views gestures" role="group" aria-label="造景手势">
+          <button id="paint" aria-pressed="true" title="左键编辑，右键拖动旋转">
+            @pencil-simple@编辑
+          </button>
+          <button id="orbit" aria-pressed="false" title="拖动旋转，双指或滚轮缩放">
+            @hand-grabbing@旋转
+          </button>
+        </div>
+        <button id="edit" title="打开造景工作台（E）">@plant@造景</button>
+        <button id="feed" title="拿起饲料瓶（G）" aria-pressed="false">@grains@<span>投喂</span></button>
+      </div>
+    </footer>
+    <section id="studio" hidden aria-label="造景工作台">
+      <div class="studio-title">
+        <h1>造景工作台</h1>
+        <div class="history">
+          <button id="undo" title="撤销（Ctrl+Z）" aria-label="撤销">@arrow-u-down-left@</button>
+          <button id="redo" title="重做（Ctrl+Y）" aria-label="重做">@arrow-u-down-right@</button>
+        </div>
+      </div>
+      <div class="studio-tabs" role="group" aria-label="编辑类别">
+        <button data-page="sand" aria-pressed="true">@mountains@底砂</button>
+        <button data-page="decor" aria-pressed="false">@plant@景物</button>
+        <button data-page="life" aria-pressed="false">@fish@生物</button>
+      </div>
+      <div class="studio-body">
+        <div data-tools="sand">
+          <div class="modes">
+            <button id="shape" aria-pressed="true">@mountains@塑形</button>
+            <button id="layers" aria-pressed="false">@stack@分层铺设</button>
+          </div>
+          <label for="layer">当前编辑层<output id="layerCount"></output></label>
+          <div class="line layer-select">
+            <select id="layer" aria-label="从上到下选择底层"></select>
+            <button id="layerUp" aria-label="上移一层" title="上移一层">@arrow-up@</button>
+            <button id="layerDown" aria-label="下移一层" title="下移一层">@arrow-down@</button>
+            <button id="dropLayer" aria-label="删除当前层" title="删除当前层">@trash@</button>
+          </div>
+          <div id="layerTools" hidden>
+            <div id="profile" aria-label="各层厚度"></div>
+            <div class="modes">
+              <button data-brush="spread" aria-pressed="false">@stack-plus@定厚铺设</button>
+              <button data-brush="strip" aria-pressed="false">@eraser@擦除本层</button>
+            </div>
+            <label for="depth">铺设厚度<output id="depthOut">1.5 cm</output></label>
+            <input id="depth" type="range" min=".5" max="8" step=".5" value="1.5" />
+            <button class="row-action" id="fillLayer">@stack-simple@按此厚度铺满当前层</button>
+            <div class="new-bed">
+              <label for="newMaterial">新增一层</label>
+              <select id="newMaterial" aria-label="新层材料"></select>
+              <div class="modes">
+                <button id="localLayer">局部铺设</button>
+                <button id="fullLayer">整缸加铺</button>
+                <button id="baseLayer">铺在底部</button>
+              </div>
+              <p>局部铺设会新建空层，拖动笔刷即可铺料。总厚度上限 13.25 cm。</p>
+            </div>
+          </div>
+          <div id="shapeTools">
+            <h2>塑形笔刷</h2>
+            <div class="choices brush-tools">
+              <button data-brush="raise" aria-pressed="true">@stack-plus@堆高</button>
+              <button data-brush="lower" aria-pressed="false">@stack-minus@挖低</button>
+              <button data-brush="smooth" aria-pressed="false">@waves@平滑</button>
+            </div>
+            <label for="strength">力度<output id="strengthOut" for="strength">55%</output></label>
+            <input id="strength" type="range" min="5" max="100" value="55" step="5" />
+            <h2>更换当前层材质</h2>
+            <div class="choices sands">
+              <button data-sand="0" aria-pressed="true"><i></i>浅河砂</button>
+              <button data-sand="1" aria-pressed="false"><i></i>赤玉土</button>
+              <button data-sand="2" aria-pressed="false"><i></i>黑火山砂</button>
+              <button data-sand="3" aria-pressed="false"><i></i>水草泥</button>
+              <button data-sand="4" aria-pressed="false"><i></i>河卵石</button>
+              <button data-sand="5" aria-pressed="false"><i></i>火山石</button>
+            </div>
+            <button id="flatten" class="row-action">@broom@铺平当前层</button>
+          </div>
+          <label for="radius">笔刷直径<output id="radiusOut" for="radius">12 cm</output></label>
+          <input id="radius" type="range" min="4" max="28" value="12" step="1" />
+          <label>砂面等高线（间隔 1 cm）<input type="checkbox" id="contours" role="switch" /></label>
+          <label>仅看底砂<input type="checkbox" id="sandOnly" role="switch" /></label>
+        </div>
+        <div data-tools="decor" hidden>
+          <div class="modes" role="group" aria-label="景物分类">
+            <button data-category="hard" aria-pressed="true">@mountains@造景石与沉木</button>
+            <button data-category="plants" aria-pressed="false">@plant@水生植物</button>
+          </div>
+          <div class="choices objects" data-group="hard">
+            <button data-asset="rock" aria-pressed="true">@mountains@青龙石</button>
+            <button data-asset="wood" aria-pressed="false">@tree@沉木</button>
+            <button data-asset="pebble" aria-pressed="false">@circles-three@小石子</button>
+          </div>
+          <div class="choices objects" data-group="plants" hidden>
+            <button data-asset="grass" aria-pressed="false">@plant@苦草</button>
+            <button data-asset="fern" aria-pressed="false">@leaf@水榕</button>
+            <button data-asset="red" aria-pressed="false">@flower-tulip@红宫廷</button>
+          </div>
+          <div id="assetOptions">
+            <label for="variant">款式列表<output id="styleCount"></output></label>
+            <select id="variant"></select>
+            <div id="growth" hidden>
+              <h2>生长阶段</h2>
+              <div class="modes">
+                <button data-stage="0" aria-pressed="false">幼苗</button>
+                <button data-stage="1" aria-pressed="false">生长期</button>
+                <button data-stage="2" aria-pressed="true">成株</button>
+              </div>
+            </div>
+            <label for="size"
+              ><span id="sizeLabel">景物大小</span><output id="sizeOut" for="size">100%</output></label
+            >
+            <input id="size" type="range" min="50" max="160" value="100" step="10" />
+            <div id="rotation">
+              <label for="angle">朝向<output id="angleOut">0°</output></label>
+              <input id="angle" type="range" min="0" max="360" value="0" step="5" />
+            </div>
+            <div id="pebbleTools" hidden>
+              <label for="density">拖动密度</label>
+              <select id="density">
+                <option value="0">稀疏 · 平均间隔 6.5 cm</option>
+                <option value="1">适中 · 平均间隔 3.8 cm</option>
+                <option value="2">密集 · 平均间隔 2.2 cm</option>
+              </select>
+              <div class="modes">
+                <button id="scatter" aria-pressed="true">@circles-three-plus@撒石子</button>
+                <button id="pluck" aria-pressed="false">@eraser@捡石子</button>
+              </div>
+              <button class="row-action" id="clearPebbles">
+                @trash@清空小石子 <output id="pebbleCount"></output>
+              </button>
+            </div>
+          </div>
+          <button class="row-action" data-asset="erase" aria-pressed="false">
+            @eraser@移除自放景物
+          </button>
+          <label>显示原有石景和水草<input id="preset" type="checkbox" checked role="switch" /></label>
+          <button id="clearAdded" class="row-action">@trash@清空自放景物</button>
+        </div>
+        <div data-tools="life" hidden>
+          <div class="line">
+            <h2>缸内生物</h2>
+            <output id="lifeCount"></output>
+          </div>
+          <div id="species"></div>
+          <button id="emptyLife" class="row-action">@trash@清空生物</button>
+        </div>
+      </div>
+      <div class="studio-bottom">
+        <div class="line">
+          <button id="export" title="导出造景存档">@file-arrow-down@导出</button>
+          <button id="load" title="从 JSON 载入造景">@file-arrow-up@导入</button>
+          <input type="file" id="import" accept=".json,application/json" hidden />
+          <button id="restoreLayout">原始造景</button>
+        </div>
+        <button id="finish">@check@完成造景</button>
+      </div>
+    </section>
+    <div id="guide" aria-label="操作提示" hidden></div>
+    <svg id="brushRing" aria-hidden="true" hidden>
+      <path></path>
+      <circle r="2.7"></circle>
+    </svg>
+    <button id="show" title="显示界面（H）" aria-label="显示界面">@eye@</button>
+    <div id="mealStatus" hidden></div>
+    <div id="note" role="status"></div>
+    <div id="splash">
+      <div>@fish-simple@<span>正在布置水草缸</span></div>
+    </div>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

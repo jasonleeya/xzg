@@ -1,0 +1,265 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createSwimmer, settle, stepSchool } from '../src/swimming.js'
+import { buildHabitat } from '../src/habitat.js'
+import { makeHeights } from '../src/editor/terrain.js'
+import { makeGarden } from '../src/garden.js'
+import { initialLayout } from '../src/editor/state.js'
+import { Group, MeshBasicMaterial } from 'three'
+import { createFeeding, ration, setSatiety, clearCooldown, PELLET_RADIUS } from '../src/feeding.js'
+import { mouth, touchesLips } from '../src/fishMouth.js'
+
+const tank = { floor: () => 0.15, plants: () => 0 }
+const dt = 1 / 60
+function fish(x, yaw = 0, seed = 1) {
+  const f = createSwimmer({ x, y: 1, z: 0, yaw, seed, size: 0.42, pace: 0.28 })
+  f.nextChoice = 10
+  return f
+}
+test('单鱼在开阔区也会加速、滑行和改向，暂停后完全静止', () => {
+  const f = fish(-0.72)
+  f.nextChoice = 0.35
+  const group = [f]
+  const speeds = []
+  let angle = 0
+  for (let i = 0; i < 180; i++) {
+    stepSchool(group, dt, tank)
+    speeds.push(f.speed)
+    angle = Math.max(angle, Math.abs(f.yaw))
+  }
+  assert(angle > 0.36)
+  assert(Math.max(...speeds) - Math.min(...speeds) > 0.08)
+  const previous = structuredClone(f)
+  stepSchool(group, 0, tank)
+  assert.deepEqual(previous, f)
+})
+test('迎面游动时在鱼头接触前转向，保持间距', () => {
+  const a = fish(-0.64),
+    b = fish(0.64, Math.PI, 2)
+  const group = [a, b]
+  let margin = 0,
+    minGap = Infinity
+  for (let i = 0; i < 300; i++) {
+    stepSchool(group, dt, tank)
+    const gap = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
+    if (!margin && Math.abs(a.yaw) > 0.12) margin = gap - 0.42
+    minGap = Math.min(minGap, gap)
+  }
+  assert(margin > 0.24, '预判余量 ' + margin)
+  assert(minGap > 0.3, '最小间距 ' + minGap)
+})
+test('高石前主动绕行，低坡前抬头，缸壁前提前转弯', () => {
+  function against(f, floor) {
+    const group = [f]
+    for (let i = 0; i < 78; i++) stepSchool(group, dt, { floor, plants: tank.plants })
+    return f
+  }
+  const rock = against(fish(-0.86), (x, z) => (Math.abs(x) < 0.22 && Math.abs(z) < 0.21 ? 1.49 : 0.15))
+  assert(Math.abs(rock.yaw) > 0.3 && rock.x < -0.43, '绕石 ' + rock.yaw + ' ' + rock.x)
+  const wall = against(fish(1.05), tank.floor)
+  assert(Math.abs(wall.yaw) > 0.29 && wall.x < 1.54)
+  const hill = against(fish(-0.86), (x) => (x > -0.22 ? 0.91 : 0.2))
+  assert(hill.y > 1.015, '提前上浮 ' + hill.y)
+})
+test('自放石块和水草取自网格，底砂升高和撤去景物后随之更新', () => {
+  const garden = makeGarden(new Group(), new MeshBasicMaterial())
+  const layout = initialLayout()
+  layout.preset = false
+  layout.items = [
+    { kind: 'rock', x: 0, z: 0, size: 1.45, seed: 300 },
+    { kind: 'red', x: 1, z: 0.35, size: 1, seed: 666 },
+  ]
+  garden.update(layout)
+  const h = garden.habitat(layout.heights)
+  assert(h.floor(0, 0) > 0.55)
+  assert(h.plants(1, 0.35) > 0.35)
+  layout.heights.fill(0.5)
+  garden.update(layout)
+  const high = garden.habitat(layout.heights)
+  assert(high.floor(0, 0) > h.floor(0, 0) + 0.2)
+  layout.items = []
+  garden.update(layout)
+  const clean = garden.habitat(layout.heights)
+  assert.equal(clean.floor(0, 0), 0.5)
+  assert.equal(clean.plants(1, 0.35), 0)
+})
+test('附近的鱼发现颗粒并吃下，吞咽后暂时停止追食', () => {
+  const f = fish(-0.43, 0)
+  const group = [f]
+  const feeding = createFeeding()
+  const crumbs = ration('sinking', 0, 0, () => 0.4).slice(0, 2)
+  for (const p of crumbs) Object.assign(p, { x: 0.18, y: 1, z: 0, rate: 0.007 })
+  feeding.add(crumbs)
+  let elapsed = 0
+  for (; elapsed < 4 && !feeding.eaten; elapsed += dt) {
+    feeding.update(group, dt, tank)
+    stepSchool(group, dt, tank)
+  }
+  assert.equal(feeding.eaten, 1)
+  assert.equal(feeding.pellets.length, 1)
+  assert.equal(f.satiety, 16)
+  assert.equal(f.attributes.satiety, 16)
+  assert(f.swallow > 0)
+  assert(f.digest >= 3 && f.digest <= 4.34)
+  assert(feeding.add(ration('mixed', f.x, f.z)))
+  assert.equal(feeding.report(), '已投 5　漂浮 2　下沉 2　落底 0　已吃 1')
+  for (let i = 0; i < 175; i++) {
+    feeding.update(group, dt, tank)
+    stepSchool(group, dt, tank)
+    assert(!f.meal)
+  }
+  assert.equal(feeding.eaten, 1)
+})
+
+test('大鱼转头仰身时，嘴前、脸颊旁的颗粒必须碰到鱼唇才能吃掉', () => {
+  const f = fish(-0.22, 1.24)
+  Object.assign(f, { size: 0.495, pitch: 0.75, turn: 1.3, phase: 3.7 })
+  const contact = mouth(f)
+  const feeding = createFeeding()
+  const [pellet] = ration('sinking', 0, 0)
+  Object.assign(pellet, contact, { rate: 0 })
+  pellet.y += 0.065
+  f.meal = pellet
+  f.reaction = f.chase = 0
+  feeding.add([pellet])
+  feeding.update([f], dt, tank)
+  assert.equal(feeding.eaten, 0)
+  assert.equal(f.satiety, 0)
+  Object.assign(pellet, contact)
+  pellet.x += 0.044
+  feeding.update([f], dt, tank)
+  assert.equal(feeding.eaten, 0)
+  Object.assign(pellet, contact)
+  feeding.update([f], dt, tank)
+  assert.equal(feeding.eaten, 1)
+  assert.equal(f.satiety, 16)
+})
+
+test('最大锦鲤既能抵达浮粮也能俯身吃到底粮，入口时鱼唇接触颗粒', () => {
+  for (const floating of [true, false]) {
+    const feeding = createFeeding()
+    const f = fish(-0.75)
+    f.size = 0.495
+    f.y = f.home = f.level = floating ? 1.35 : 0.5
+    const group = [f]
+    const [pellet] = ration(floating ? 'floating' : 'sinking', 0, 0, () => 0.5)
+    Object.assign(pellet, { x: 0, z: 0, y: floating ? 1.688 : 0.162 })
+    feeding.add([pellet])
+    for (let i = 0; i < 7 / dt; i++) {
+      feeding.update(group, dt, tank)
+      if (pellet.eaten) break
+      stepSchool(group, dt, tank)
+    }
+    assert(pellet.eaten, floating ? '浮粮' : '底粮')
+    assert(touchesLips(f, pellet, PELLET_RADIUS))
+    assert(mouth(f).y >= 0.15 && mouth(f).y <= 1.7)
+  }
+})
+
+test('沉底鱼粮扩大观察范围后，小鱼会加速俯身并吃到砂面颗粒', () => {
+  const feeding = createFeeding()
+  const f = createSwimmer({
+    x: -0.75,
+    y: 1.25,
+    z: 0,
+    yaw: 0,
+    seed: 2,
+    size: 0.2,
+    pace: 0.28,
+    small: true,
+  })
+  const [pellet] = ration('sinking', 0, 0, () => 0.5)
+  Object.assign(pellet, { x: 0, z: 0, y: 0.162, state: 'resting' })
+  feeding.add([pellet])
+  for (let i = 0; i < 12 / dt && !pellet.eaten; i++) {
+    feeding.update([f], dt, tank)
+    stepSchool([f], dt, tank)
+  }
+  assert(pellet.eaten)
+  assert.equal(f.satiety, 35)
+  assert.equal(f.attributes.satiety, 35)
+})
+
+test('饱食、暂停、消耗和重置独立生效，喂饱会停止已锁定的追逐', () => {
+  const feeding = createFeeding()
+  const f = fish(-0.42)
+  const group = [f]
+  const [pellet] = ration('sinking', 0, 0)
+  pellet.y = 1
+  feeding.add([pellet])
+  feeding.update(group, dt, tank)
+  assert.equal(f.meal, pellet)
+  setSatiety(f, 100)
+  assert.equal(f.meal, null)
+  feeding.update(group, 0, tank)
+  assert.equal(f.satiety, 100)
+  feeding.update(group, 180, tank)
+  assert.equal(f.satiety, 85)
+  assert(f.full)
+  feeding.update(group, 60, tank)
+  assert.equal(f.satiety, 80)
+  assert(!f.full)
+  setSatiety(f, 0)
+  assert.equal(f.attributes.satiety, 0)
+  f.small = true
+  feeding.settings.digest = 0
+  const [fresh] = ration('sinking', 0, 0)
+  Object.assign(fresh, mouth(f), { rate: 0 })
+  feeding.add([fresh])
+  for (let i = 0; i < 60 && !fresh.eaten; i++) feeding.update(group, dt, tank)
+  assert.equal(f.satiety, 35)
+  assert.equal(f.digest, 1)
+  feeding.clear(group)
+  assert.equal(feeding.report(), '')
+  assert.equal(f.swallow, 0)
+})
+
+test('清除冷却仍保留一秒下限，暂停不缩短间隔，时间到后可以继续吞食', () => {
+  const feeding = createFeeding()
+  const f = fish(0)
+  const group = [f]
+  const batch = ration('sinking', 0, 0, () => 0.25).slice(0, 2)
+  for (const p of batch) Object.assign(p, mouth(f), { rate: 0 })
+  feeding.add(batch)
+  for (let i = 0; i < 60 && !feeding.eaten; i++) feeding.update(group, dt, tank)
+  assert.equal(feeding.eaten, 1)
+  clearCooldown(f)
+  assert.equal(f.digest, 1)
+  feeding.update(group, 0, tank)
+  assert.equal(f.digest, 1)
+  for (let i = 0; i < 59; i++) {
+    clearCooldown(f)
+    feeding.update(group, dt, tank)
+    assert(!f.meal)
+  }
+  assert.equal(feeding.eaten, 1)
+  for (let i = 0; i < 60 && feeding.eaten < 2; i++) feeding.update(group, dt, tank)
+  assert.equal(feeding.eaten, 2)
+})
+
+test('64 条鱼从拥挤起点入缸，争食和分散时不越界，位置与速度保持有限', () => {
+  const group = Array.from({ length: 64 }, (_, i) =>
+    createSwimmer({
+      x: Math.sin(i) * 1.1,
+      z: 0.21 * Math.cos(i),
+      y: 0.9 + 0.18 * Math.sin(i * 1.22),
+      yaw: 2.4 * i,
+      size: i % 3 ? 0.2 : 0.42,
+      small: i % 3 !== 0,
+      pace: 0.31,
+      seed: i + 0.31,
+    }),
+  )
+  const habitat = buildHabitat(makeHeights(), [])
+  settle(group, habitat)
+  const feeding = createFeeding()
+  for (let t = 0; t < 480; t++) {
+    if (t < 4) assert(feeding.add(ration('mixed', (t - 1.5) * 0.15, 0.12, () => 0.53)))
+    feeding.update(group, 0.025, habitat)
+    stepSchool(group, 0.025, habitat)
+    for (const f of group) {
+      assert(Math.abs(f.x) < 1.8 && Math.abs(f.z) < 0.78 && f.y < 1.7 && f.y > habitat.floor(f.x, f.z))
+      assert(f.speed >= 0 && f.speed < 1 && Number.isFinite(f.phase))
+    }
+  }
+})

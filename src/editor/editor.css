@@ -1,0 +1,631 @@
+/* 工作台使用独立侧栏。画布缩到可用区域，右侧的底砂也能被笔刷碰到。 */
+:root {
+  --studio-width: 332px;
+  --studio-height: min(47dvh, 408px);
+}
+[hidden] {
+  display: none !important;
+}
+#edit {
+  height: 54px;
+  padding: 0 20px;
+  gap: 7px;
+  background: var(--panel);
+  backdrop-filter: blur(18px);
+  border: 1px solid #ffffff35;
+}
+#edit:hover {
+  background: #284037;
+}
+#studio {
+  position: fixed;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: var(--studio-width);
+  padding: 24px 23px 21px;
+  display: flex;
+  flex-direction: column;
+  background: #14211f;
+  color: #f3f8f4;
+  box-shadow: -8px 0 32px #11201d29;
+  z-index: 2;
+}
+.editing header,
+.editing footer {
+  right: calc(var(--studio-width) + var(--pad));
+}
+.gestures,
+.editing:not(.sculpt) footer,
+.sculpt #edit,
+.sculpt #feed,
+.editing #settings,
+.editing.sculpt #pause {
+  display: none;
+}
+.editing .shade {
+  right: var(--studio-width);
+  width: auto;
+}
+.editing #scene {
+  right: var(--studio-width);
+  width: calc(100% - var(--studio-width));
+}
+.editing #note,
+.editing #guide {
+  left: calc((100% - var(--studio-width)) / 2);
+}
+.editing.sculpt:not(.orbit) #scene {
+  cursor: crosshair;
+}
+.sculpt .gestures {
+  display: flex;
+}
+.sculpt .gestures button[aria-pressed='true'] {
+  color: #153125;
+  background: var(--accent);
+}
+.sculpt #guide {
+  bottom: 96px;
+  padding: 7px 16px;
+  font-variant-numeric: tabular-nums;
+}
+.sculpt #note {
+  bottom: 142px;
+}
+.studio-title,
+.history,
+.studio-tabs,
+#species .animal,
+.counter {
+  display: flex;
+  align-items: center;
+}
+.studio-title {
+  justify-content: space-between;
+}
+h1,
+h2 {
+  margin: 0;
+  font-weight: 600;
+}
+h1 {
+  font-size: 19px;
+  letter-spacing: 0.04em;
+}
+h2 {
+  font-size: 13px;
+  margin: 20px 0 12px;
+  color: #c9d9d2;
+}
+.history {
+  gap: 4px;
+}
+.history button,
+.counter button {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid #ffffff30;
+}
+#studio svg {
+  width: 18px;
+  height: 18px;
+}
+#studio button:disabled {
+  opacity: 0.34;
+  cursor: default;
+  background: transparent;
+}
+.studio-tabs {
+  margin-top: 18px;
+  padding: 4px;
+  gap: 4px;
+  background: #0c1716;
+  border-radius: 26px;
+}
+.studio-tabs button {
+  height: 36px;
+  flex: 1;
+  gap: 6px;
+  font-size: 13px;
+}
+#studio [aria-pressed='true'] {
+  background: #c1f4d8;
+  color: #153125;
+  font-weight: 600;
+}
+.studio-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 3px 14px;
+  scrollbar-width: thin;
+}
+.choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.choices button {
+  background: #23342f;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  height: 67px;
+  font-size: 13px;
+  border-radius: 12px;
+}
+#studio .choices button:not([aria-pressed='true']):hover,
+#studio .row-action:not([aria-pressed='true']):hover {
+  background: #375448;
+}
+#studio .choices svg {
+  width: 22px;
+  height: 22px;
+}
+.choices.objects {
+  margin-top: 12px;
+  grid-template-columns: repeat(3, 1fr);
+}
+.sands button {
+  height: 60px;
+  font-size: 12px;
+}
+.sands i {
+  display: block;
+  width: 38px;
+  height: 22px;
+  border-radius: 8px;
+  background: url('../../assets/sand.jpg') center / 190px;
+  border: 1px solid #ffffff44;
+}
+.sands button:first-child i {
+  filter: brightness(1.34) saturate(1.6);
+}
+.sands button:nth-child(2) i {
+  background-color: #b97147;
+  background-blend-mode: multiply;
+}
+.sands button:nth-child(3) i {
+  filter: grayscale(0.88) brightness(0.36);
+}
+#studio label {
+  margin: 19px 0 7px;
+  font-size: 13px;
+  color: #e0ede6;
+}
+#studio output {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+#studio .row-action {
+  width: 100%;
+  height: 38px;
+  border-radius: 12px;
+  border: 1px solid #ffffff23;
+  margin-top: 18px;
+  font-size: 13px;
+}
+.studio-bottom {
+  border-top: 1px solid #ffffff1e;
+  padding-top: 12px;
+}
+.studio-bottom .line button {
+  font-size: 12px;
+  color: #d1e3d9;
+  padding: 7px;
+  gap: 4px;
+}
+#finish {
+  width: 100%;
+  height: 43px;
+  margin-top: 11px;
+  background: var(--accent);
+  color: #133c2c;
+  font-weight: 600;
+}
+#finish:hover {
+  background: #e3ffee;
+}
+#species .animal {
+  height: 55px;
+  justify-content: space-between;
+  border-bottom: 1px solid #ffffff12;
+  gap: 10px;
+}
+.animal .name {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+#studio .animal .name svg {
+  width: 25px;
+  height: 25px;
+}
+.counter output {
+  width: 32px;
+  text-align: center;
+}
+.editing #guide {
+  max-width: calc(100% - var(--studio-width) - 26px);
+}
+@media (min-width: 761px) {
+  .editing:not(.sculpt) #guide {
+    bottom: 27px;
+  }
+}
+#brushRing {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  stroke: #eefff7;
+  stroke-width: 2px;
+  fill: #9ff9c72c;
+  filter: drop-shadow(0 1px 1px #08231e);
+}
+#brushRing.cut {
+  fill: #ffb27938;
+  stroke: #ffdbb7;
+}
+#brushRing circle {
+  fill: #fff;
+  stroke: #162d25;
+  stroke-width: 1px;
+}
+@media (max-width: 1010px), (max-height: 650px) {
+  .sculpt .views svg {
+    display: none;
+  }
+  .sculpt .views button {
+    height: 34px;
+    padding: 0 10px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 760px) {
+  .views svg {
+    display: none;
+  }
+  .views button {
+    padding: 0 clamp(6px, 2.4vw, 14px);
+    font-size: 13px;
+  }
+  #feed,
+  #edit {
+    min-width: 0;
+    height: 48px;
+    font-size: 13px;
+    padding: 0 12px;
+  }
+  .dock {
+    gap: 6px;
+  }
+  #studio {
+    width: 100%;
+    top: auto;
+    height: var(--studio-height);
+    padding: 12px 18px max(12px, env(safe-area-inset-bottom));
+    border-radius: 20px 20px 0 0;
+  }
+  .editing header,
+  .editing footer {
+    right: var(--pad);
+  }
+  .editing .shade,
+  .editing #scene {
+    width: 100%;
+    bottom: var(--studio-height);
+    height: calc(100dvh - var(--studio-height));
+  }
+  .editing #guide,
+  .editing #note {
+    left: 50%;
+    max-width: 96vw;
+  }
+  .editing #guide {
+    bottom: calc(var(--studio-height) + 10px);
+    padding: 6px 13px;
+    font-size: 12px;
+  }
+  .sculpt footer {
+    bottom: calc(var(--studio-height) + 9px);
+  }
+  .sculpt #guide {
+    bottom: calc(var(--studio-height) + 60px);
+    padding: 5px 10px;
+  }
+  .sculpt .views button {
+    padding: 0 clamp(5px, 2.2vw, 10px);
+  }
+  .editing #note {
+    bottom: calc(var(--studio-height) + 99px);
+  }
+  .studio-tabs {
+    margin-top: 8px;
+  }
+  .studio-tabs button {
+    height: 30px;
+  }
+  .studio-bottom {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    padding-top: 8px;
+  }
+  .studio-bottom .line {
+    flex: 1;
+  }
+  #finish {
+    width: 110px;
+    height: 38px;
+    margin: 0;
+  }
+  h1 {
+    font-size: 17px;
+  }
+  h2 {
+    margin: 12px 0 8px;
+  }
+  .choices button {
+    height: 50px;
+    flex-direction: row;
+  }
+  #studio label {
+    margin: 9px 0 4px;
+  }
+  .sands button {
+    height: 54px;
+  }
+  .sands i {
+    width: 24px;
+    height: 22px;
+  }
+  #species .animal {
+    height: 45px;
+  }
+}
+@media (max-width: 480px) {
+  #edit svg,
+  #feed svg {
+    display: none;
+  }
+  #edit,
+  #feed {
+    padding: 0 10px;
+  }
+  .views button {
+    padding: 0 clamp(5px, 2.2vw, 10px);
+  }
+  .studio-bottom .line button {
+    padding: 6px 3px;
+  }
+}
+@media (max-width: 600px) and (max-height: 540px) {
+  :root {
+    --studio-height: 55dvh;
+  }
+  .studio-title h1 {
+    display: none;
+  }
+  .studio-title {
+    position: absolute;
+    right: 14px;
+    top: 14px;
+  }
+  .studio-tabs {
+    margin: 0 74px 0 0;
+  }
+  .studio-tabs svg {
+    display: none;
+  }
+  .editing #guide {
+    display: none;
+  }
+}
+@media (min-width: 601px) and (max-height: 540px) {
+  :root {
+    --studio-width: 268px;
+  }
+  #studio {
+    width: var(--studio-width);
+    top: 0;
+    height: 100dvh;
+    padding: 12px;
+  }
+  .editing #scene,
+  .editing .shade {
+    width: calc(100% - var(--studio-width));
+    height: 100dvh;
+  }
+  .sculpt footer {
+    bottom: 8px;
+    left: 4px;
+  }
+  .editing header,
+  .editing footer {
+    right: calc(var(--studio-width) + var(--pad));
+  }
+  .editing #guide {
+    display: none;
+  }
+  .editing #note {
+    left: calc((100% - var(--studio-width)) / 2);
+    bottom: 16px;
+  }
+  .sculpt .views button {
+    padding: 0 6px;
+    height: 30px;
+  }
+  .studio-bottom {
+    display: block;
+  }
+  .studio-bottom .line button {
+    padding: 3px;
+  }
+  #finish {
+    width: 100%;
+    margin-top: 5px;
+  }
+  .choices button {
+    height: 50px;
+    font-size: 12px;
+    gap: 3px;
+  }
+  .sands i {
+    width: 20px;
+    height: 20px;
+  }
+}
+@media (min-width: 761px) and (max-height: 650px) {
+  .sculpt footer {
+    bottom: 10px;
+  }
+  .sculpt #guide {
+    bottom: 61px;
+  }
+}
+@media (max-width: 600px) and (max-height: 540px) {
+  .sculpt header {
+    display: none;
+  }
+  .sculpt .views button {
+    height: 26px;
+  }
+}
+.modes,
+.layer-select {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.modes {
+  margin-top: 14px;
+}
+.modes button,
+.layer-select button,
+select {
+  background: #243832;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 13px;
+  border: 1px solid #ffffff14;
+  color: #e6f4eb;
+  height: 36px;
+  cursor: pointer;
+}
+select {
+  width: 100%;
+  min-width: 0;
+  padding: 0 8px;
+}
+.modes button {
+  flex: 1;
+  gap: 5px;
+}
+.modes button:hover,
+.layer-select button:hover,
+select:hover {
+  background: #365148;
+}
+.layer-select button {
+  flex: 0 0 33px;
+}
+#profile {
+  margin: 10px 0 2px;
+  font-size: 12px;
+  border-left: 2px solid #62796e;
+}
+#studio #profile button {
+  width: 100%;
+  justify-content: space-between;
+  background: transparent;
+  color: #a8beb2;
+  font-weight: 400;
+  padding: 2px 10px;
+  border-radius: 0;
+}
+#studio #profile button[aria-pressed='true'] {
+  color: var(--accent);
+  background: #bff3d70d;
+}
+#studio #profile button:hover {
+  background: #ffffff10;
+}
+.new-bed {
+  border-top: 1px solid #ffffff1c;
+  margin-top: 14px;
+}
+.new-bed p {
+  font-size: 12px;
+  color: #a9bfb4;
+  line-height: 1.6;
+}
+#studio .new-bed label,
+#studio #layerTools .row-action {
+  margin-top: 10px;
+}
+.sands [data-sand='3'] i {
+  background-color: #553521;
+  background-blend-mode: multiply;
+}
+.sands [data-sand='4'] i {
+  background-size: 570px;
+  filter: grayscale(0.6);
+}
+.sands [data-sand='5'] i {
+  background-size: 430px;
+  background-color: #924835;
+  background-blend-mode: multiply;
+}
+@media (max-width: 760px), (max-height: 680px) {
+  .modes {
+    margin-top: 9px;
+  }
+  .modes button,
+  .layer-select button,
+  select {
+    height: 32px;
+    font-size: 12px;
+  }
+  #studio .choices.objects button {
+    gap: 4px;
+    font-size: 12px;
+  }
+  #studio .choices.objects svg {
+    width: 16px;
+  }
+  #studio .sands button {
+    flex-direction: column;
+    gap: 4px;
+  }
+}
+#studio .studio-body {
+  scrollbar-color: #536a60 transparent;
+}
+@media (min-height: 840px) and (min-width: 761px) {
+  #studio [data-tools='sand'] h2 {
+    margin: 14px 0 9px;
+  }
+  #studio [data-tools='sand'] label {
+    margin-top: 12px;
+  }
+  #studio [data-tools='sand'] .row-action {
+    margin-top: 12px;
+  }
+  #studio .brush-tools button {
+    height: 57px;
+    gap: 4px;
+  }
+}
+@media (max-width: 480px) {
+  .sculpt #guide {
+    max-width: 94vw;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+}
