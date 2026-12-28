@@ -36,7 +36,7 @@ export function createSwimmer({ x, y, z, yaw, size, pace, small = false, seed = 
       clock: seed,
       nextChoice: 0.4 + abs(sin(3 * seed)) * 1.8,
       dash: 1,
-      // 追食接近嘴部后锁住最后的水平航向，避免目标落到身下时左右绕圈。
+      // 追食时保存平滑后的水平航向，避免目标落到身下时左右绕圈。
       foodBearing: null,
       neighbors: [],
       full: false,
@@ -102,9 +102,18 @@ function intention(f, food) {
     const dx = food.x - f.x,
       dz = food.z - f.z
     const distance = hypot(dx, dz)
-    // 远距离持续修正目标方位。接近鱼嘴时由 steer 限制转角，避免鱼粮
-    // 落到身下后方位角跳变造成螺旋跟随。
-    heading = atan2(dz, dx)
+    // 远距离持续修正目标方位。对方位变化做短时平滑，接近鱼嘴时
+    // 由 steer 限制转角，避免鱼粮落到身下后方位角跳变造成螺旋跟随。
+    const targetBearing = atan2(dz, dx)
+    const lockRange = 0.05 + 0.18 * f.size
+    if (!Number.isFinite(f.foodBearing)) f.foodBearing = targetBearing
+    else {
+      const response = distance <= lockRange ? 0.08 : 0.16
+      f.foodBearing = wrap(
+        f.foodBearing + clamp(wrap(targetBearing - f.foodBearing), -response, response),
+      )
+    }
+    heading = f.foodBearing
     level = food.y
     // 远处发现食物就立刻提速，接近鱼唇时仍保持足够的爬行速度。
     // 速度上限低于两倍半巡航速度，便于避让逻辑在追食时仍有余量。
@@ -310,17 +319,16 @@ function advance(f, dt, habitat) {
   const turn = clamp(f.desiredTurn * 2.35, -maxRate, maxRate)
   f.turn = blend(f.turn, turn, 1 - Math.exp(-dt * (f.meal ? 8 : f.small ? 7 : 5.2)))
   // 追食时立即俯身或抬头，落底颗粒不必等到鱼游到附近才调整姿态。
-  const pitchRate = f.meal ? 12 : 4
+  // 下沉目标的高度变化连续而缓慢，给俯仰更长的响应时间可减少点头。
+  // 漂浮和落底目标仍保持快速俯身，确保嘴尖能及时接触颗粒。
+  const pitchRate = f.meal ? (f.meal.state === 'sinking' ? 8 : 12) : 4
   f.pitch = blend(f.pitch, f.desiredPitch, 1 - Math.exp(-dt * pitchRate))
   const speedRate = f.meal ? (f.speed > f.desiredSpeed ? 5.5 : 8) : f.speed > f.desiredSpeed ? 3.8 : 2.1
   f.speed = blend(f.speed, f.desiredSpeed, 1 - Math.exp(-dt * speedRate))
   f.yaw = wrap(f.yaw + dt * f.turn)
   const dx = cos(f.yaw),
     dz = sin(f.yaw)
-  let step = dt * f.speed * cos(f.pitch)
-  // 进入嘴部的水平范围后停住身体，只保留原地转向和俯仰。
-  // 这样鱼粮继续下沉时不会被鱼身带过目标后绕圈。
-  if (f.meal && hypot(f.meal.x - f.x, f.meal.z - f.z) <= 0.05 + 0.18 * f.size) step = 0
+  const step = dt * f.speed * cos(f.pitch)
   const xBound = HALF_WIDTH - f.size * (0.19 + 0.41 * abs(dx))
   const zBound = HALF_DEPTH - f.size * (0.19 + 0.41 * abs(dz))
   const x = clamp(f.x + dx * step, -xBound, xBound)

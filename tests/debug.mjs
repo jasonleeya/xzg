@@ -48,7 +48,7 @@ await withSite(async ({ url, newPage }) => {
   await page.click('#debugReset')
   assert.equal(await page.inputValue('input[name=portion]'), '3')
   assert.equal(await page.inputValue('input[name=decay]'), '5')
-  assert.equal(await page.inputValue('input[name=sinkSpeed]'), '60')
+  assert.equal(await page.inputValue('input[name=sinkSpeed]'), '45')
   assert.equal(await page.inputValue('input[name=digest]'), '3')
   await page.keyboard.press('Escape')
   assert(!(await page.isVisible('#debugPanel')))

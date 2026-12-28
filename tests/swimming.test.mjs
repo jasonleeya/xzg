@@ -180,6 +180,22 @@ test('沉底鱼粮扩大观察范围后，小鱼会加速俯身并吃到砂面�
   assert.equal(f.attributes.satiety, 35)
 })
 
+test('追食状态会以更高速度和加速度启动', () => {
+  const feeding = createFeeding()
+  const f = createSwimmer({ x: -0.5, y: 1, z: 0, yaw: 0, seed: 7, size: 0.2, pace: 0.28, small: true })
+  const [pellet] = ration('sinking', 0, 0, () => 0.5)
+  Object.assign(pellet, { x: 0.5, z: 0, y: 1, state: 'sinking' })
+  feeding.add([pellet])
+  const start = f.speed
+  for (let i = 0; i < 15; i++) {
+    feeding.update([f], dt, tank)
+    stepSchool([f], dt, tank)
+  }
+  assert(f.meal)
+  assert(f.speed > f.cruise * 1.6)
+  assert(f.speed - start > f.cruise * 0.5)
+})
+
 test('饱食、暂停、消耗和重置独立生效，喂饱会停止已锁定的追逐', () => {
   const feeding = createFeeding()
   const f = fish(-0.42)
