@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { images, neonFishModel, icons as ICONS } from './resources.js'
+import { images, icons as ICONS } from './resources.js'
 import { createHistory } from './editor/state.js'
 import { heightAt } from './editor/terrain.js'
 import { createEditor } from './editor/controller.js'
@@ -10,7 +10,6 @@ import { roomScene } from './room.js'
 import { materialSystem } from './materials.js'
 import { makeGarden } from './garden.js'
 import { makeFish } from './fish.js'
-import { prepareNeonFish } from './neonFish.js'
 import { loadFishModels } from './fishAssets.js'
 import { createFeeder } from './feeder/controller.js'
 import { observationHints } from './hints.js'
@@ -39,10 +38,13 @@ async function start() {
     alpha: false,
     powerPreference: 'high-performance',
   })
-  gl.debug.onShaderError = (ctx, prog, v, f) => {
-    throw Error(
-      ctx.getProgramInfoLog(prog) + ' ' + ctx.getShaderInfoLog(v) + ' ' + ctx.getShaderInfoLog(f),
-    )
+  gl.debug.checkShaderErrors = import.meta.env.DEV
+  if (import.meta.env.DEV) {
+    gl.debug.onShaderError = (ctx, prog, v, f) => {
+      throw Error(
+        ctx.getProgramInfoLog(prog) + ' ' + ctx.getShaderInfoLog(v) + ' ' + ctx.getShaderInfoLog(f),
+      )
+    }
   }
   const room = new T.Scene(),
     inner = new T.Scene(),
@@ -82,13 +84,7 @@ async function start() {
   const ground = (x, z) => heightAt(history.state.heights, x, z)
   const modelLoader = new GLTFLoader()
   const boundTemplates = await loadFishModels(modelLoader, system.shared)
-  let neonFishTemplate = null
-  if (!boundTemplates.has('neon')) {
-    const loaded = await modelLoader.loadAsync(neonFishModel)
-    neonFishTemplate = loaded.scene
-    prepareNeonFish(neonFishTemplate, system.shared)
-  }
-  const fish = makeFish(animals, system, ground, neonFishTemplate, boundTemplates)
+  const fish = makeFish(animals, system, ground, boundTemplates)
   fish.setCounts(history.state.life)
   makeParticles(animals, system.shared)
   let habitatDirty = true
@@ -112,7 +108,11 @@ async function start() {
   let debugPanel
   if (import.meta.env.DEV) {
     const { installDebug } = await import('./debug/install.js')
-    debugPanel = installDebug(fish.diagnostics, feeder, () => setPanel(false))
+    debugPanel = installDebug(fish.diagnostics, feeder, () => setPanel(false), {
+      renderer: gl,
+      time,
+      isPaused: () => paused,
+    })
   }
   observationHints()
   let beforeFeeding = null
@@ -186,7 +186,7 @@ async function start() {
     notify,
     icons: ICONS,
     onPage(page) {
-      debugPanel?.close()
+      if (import.meta.env.DEV) debugPanel.close()
       if (page) feedMode(false)
       else observationHints()
       if (page) document.body.classList.remove('clean')
@@ -395,7 +395,7 @@ async function start() {
   pause(paused)
   $('pause').onclick = () => pause(!paused)
   function setPanel(on) {
-    if (on) debugPanel?.close()
+    if (import.meta.env.DEV && on) debugPanel.close()
     $('options').hidden = !on
     $('settings').setAttribute('aria-expanded', on)
   }
@@ -424,7 +424,7 @@ async function start() {
     $('optics').onchange()
   }
   function clean() {
-    debugPanel?.close()
+    if (import.meta.env.DEV) debugPanel.close()
     feedMode(false)
     setPanel(false)
     document.body.classList.toggle('clean')
@@ -476,6 +476,7 @@ async function start() {
     last = now
     const live = !paused && !editor.sculpt
     if (live || dirty) {
+      if (import.meta.env.DEV) debugPanel.beginFrame()
       if (live) time.value += dt
       move(dt)
       // 多个鼠标事件最多触发一次网格更新。结束笔画时再更新整缸阴影。

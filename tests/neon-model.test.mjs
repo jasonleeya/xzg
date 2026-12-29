@@ -3,12 +3,13 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { MeshBasicMaterial, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { createNeonFish, swallowedPosition } from '../src/neonFish.js'
+import { createBoundFish, measureFish } from '../src/modelRuntime.js'
+import { swallowedPosition } from '../src/neonFish.js'
 import { createSwimmer, stepSchool } from '../src/swimming.js'
 import { createFeeding, ration, SWALLOW_TIME } from '../src/feeding.js'
-import { mouth } from '../src/fishMouth.js'
+import { mouth, faceRotation } from '../src/fishMouth.js'
 
-const bytes = await readFile(new URL('../assets/neon-fish-hi3d.glb', import.meta.url))
+const bytes = await readFile(new URL('../assets/fish/neon.glb', import.meta.url))
 const jsonLength = bytes.readUInt32LE(12)
 const gltf = JSON.parse(bytes.toString('utf8', 20, 20 + jsonLength))
 
@@ -43,7 +44,17 @@ const { scene: template } = await loader.parseAsync(
 )
 
 function example() {
-  const model = createNeonFish(template)
+  const model = createBoundFish(
+    {
+      scene: template,
+      animations: [],
+      measurement: measureFish(template),
+      variants: [],
+    },
+    'neon',
+    1,
+  )
+  assert.equal(model.hasNeonRig, true)
   const f = createSwimmer({ x: 0, y: 1, z: 0, yaw: 0, size: 0.2, pace: 0.35, small: true })
   f.mesh = model.mesh
   const parts = {}
@@ -69,6 +80,23 @@ function example() {
   }
   return { f, model, update, tail, jaw, lips, fins }
 }
+
+test('霓虹灯鱼转向后嘴尖朝运动方向，尾鳍落在后方', () => {
+  const { f, model, jaw, tail, lips, fins, update } = example()
+  const tank = { floor: () => 0.15, plants: () => 0 }
+  for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+    f.x = f.z = 0
+    f.yaw = f.course = yaw
+    const start = new Vector3().copy(f)
+    stepSchool([f], 1 / 60, tank)
+    faceRotation(f, model.mesh.rotation)
+    update(1 / 60)
+    const direction = new Vector3().copy(f).sub(start).normalize()
+    assert(lips.localToWorld(jaw()).dot(direction) > 0.4)
+    assert(fins.localToWorld(tail()).dot(direction) < -0.4)
+  }
+  model.dispose()
+})
 
 test('霓虹灯鱼左右摆尾、转弯弯身，独立骨架不影响同缸其他鱼', () => {
   const a = example(),

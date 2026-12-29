@@ -39,6 +39,48 @@
   display: grid;
   gap: 6px;
 }
+#debugPanel .debug-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  margin: 10px 0;
+}
+#debugPanel .debug-tabs button {
+  border: 1px solid #ffffff22;
+  border-radius: 9px;
+  background: #ffffff0d;
+}
+#debugPanel .debug-tabs button[aria-selected='true'] {
+  background: var(--accent);
+  color: #123729;
+  font-weight: 600;
+}
+#debugPanel .overview-readings b {
+  font-size: clamp(13px, 4vw, 15px);
+}
+#debugPanel .debug-details {
+  display: grid;
+  gap: 7px;
+  margin-top: 12px;
+  color: #c0d7cd;
+}
+#debugPanel .debug-details div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid #ffffff14;
+  padding-bottom: 5px;
+}
+#debugPanel .debug-details b {
+  color: var(--accent);
+  text-align: right;
+}
+#debugPanel .debug-note {
+  margin: 11px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #9fb8ad;
+}
 #debugPanel .scope {
   margin: 10px 0;
   grid-template-columns: 4fr 5fr;
@@ -74,11 +116,11 @@
 #debugPanel label {
   margin: 0;
 }
-#debugPanel > label {
+#debugFeeding > label {
   gap: 8px;
   margin: 6px 0;
 }
-#debugPanel > label span {
+#debugFeeding > label span {
   width: 1em;
   color: #c0d7cd;
 }

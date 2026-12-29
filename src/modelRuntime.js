@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import { speciesById } from './fishSpecies.js'
+import { animateNeonFish, lightNeonMaterial, supportsNeonRig } from './neonFish.js'
 import { bend } from './optics.js'
 
 // 骨骼和形态键先改变顶点，再让各个缸面对鱼和饲料做相同的折射校正。
@@ -33,13 +34,16 @@ export function createBoundFish(template, speciesId, size, ordinal = 0) {
   const root = new THREE.Group()
   root.name = 'BoundFish_' + speciesId
   const { center, length } = template.measurement
+  const { variants, animations, shared } = template
+  const hasNeonRig = speciesId === 'neon' && !animations.length && supportsNeonRig(model)
+  const updateRig = hasNeonRig ? animateNeonFish(model) : null
   const pivot = new THREE.Group()
-  pivot.position.copy(center).negate()
+  // 这副骨架的原点已按进食判定校准，嘴尖在 +0.468，居中会把嘴向前推。
+  if (!hasNeonRig) pivot.position.copy(center).negate()
   pivot.add(model)
   root.add(pivot)
   root.scale.setScalar(size / length)
 
-  const { variants, animations, shared } = template
   const variant = variants.length ? variants[ordinal % variants.length] : null
   const skeletons = new Set()
   const materials = new Map()
@@ -48,6 +52,7 @@ export function createBoundFish(template, speciesId, size, ordinal = 0) {
     const material = original.clone()
     const map = variant?.textures.get(material.name)
     if (map) material.map = map
+    if (hasNeonRig) lightNeonMaterial(material)
     if (shared) applyFishRefraction(material, shared)
     materials.set(original, material)
     return material
@@ -75,7 +80,9 @@ export function createBoundFish(template, speciesId, size, ordinal = 0) {
   let swallowing = false
   return {
     mesh: root,
+    hasNeonRig,
     update(fish, dt) {
+      if (updateRig) return updateRig(fish, dt)
       if (!mixer || dt <= 0) return
       if (fish.swallow > 0 && !swallowing) biteAction?.reset().play()
       swallowing = fish.swallow > 0

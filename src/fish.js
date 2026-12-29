@@ -7,7 +7,7 @@ import { species, MAX_LIFE } from './editor/state.js'
 import { speciesById } from './fishSpecies.js'
 import { createSwimmer, settle, stepSchool } from './swimming.js'
 import { attachFishAttributes } from './fishAttributes.js'
-import { createNeonFish, swallowedPosition } from './neonFish.js'
+import { swallowedPosition } from './neonFish.js'
 import { createBoundFish } from './modelRuntime.js'
 import { createShrimp } from './shrimp.js'
 const { sin, cos, pow, PI, abs, max, min, atan2 } = Math
@@ -158,7 +158,7 @@ const swim = [
   [5.49, 0.56, 0.472, 0.33, 0, 0.29],
 ]
 // 同种鱼共享几何数据。每条鱼独立更新骨骼或程序材质中的摆尾相位。
-export function makeFish(scene, system, ground, neonFishTemplate = null, boundTemplates = new Map()) {
+export function makeFish(scene, system, ground, boundTemplates = new Map()) {
   let habitat,
     resetPosition = true
   let group = []
@@ -187,8 +187,7 @@ export function makeFish(scene, system, ground, neonFishTemplate = null, boundTe
     // 导入模型的可见长度和避障、进食使用同一尺寸。开局鱼群保留个体大小差异。
     const size = boundTemplate ? (displayLengthCm / 25) * (baseSize / (small ? 0.201 : 0.407)) : baseSize
     const external = boundTemplate ? createBoundFish(boundTemplate, id, size, ordinal) : null
-    const neon = id === 'neon' && !external && neonFishTemplate ? createNeonFish(neonFishTemplate) : null
-    let mesh = external?.mesh ?? neon?.mesh
+    let mesh = external?.mesh
     if (!mesh) {
       const key = small ? 'neon' : 'carp-' + pattern
       if (!geometries.has(key)) geometries.set(key, fishBody(pattern, small).mesh(null).geometry)
@@ -212,7 +211,7 @@ export function makeFish(scene, system, ground, neonFishTemplate = null, boundTe
     resetPosition = true
     // spread 会把 satiety getter 变成普通值，重新挂载属性别名，保证
     // 鱼对象与可扩展的个体属性包始终指向同一份饱食度。
-    return attachFishAttributes({ ...motion, id, ordinal, mesh, neon, external })
+    return attachFishAttributes({ ...motion, id, ordinal, mesh, external })
   }
   function setCounts(counts) {
     shrimp.setCount(counts.shrimp)
@@ -244,13 +243,10 @@ export function makeFish(scene, system, ground, neonFishTemplate = null, boundTe
         ])
       }
     }
-    for (const { mesh, neon, external } of byId.values()) {
+    for (const { mesh, external } of byId.values()) {
       scene.remove(mesh)
-      external?.dispose()
-      if (!external) {
-        neon?.dispose()
-        if (mesh.material) mesh.material.dispose()
-      }
+      if (external) external.dispose()
+      else mesh.material.dispose()
     }
     group = next
   }
@@ -276,8 +272,8 @@ export function makeFish(scene, system, ground, neonFishTemplate = null, boundTe
     for (const f of group) {
       if (!f.swallow) continue
       const remaining = f.swallow / SWALLOW_TIME
-      const scale = f.neon ? remaining : Math.sqrt(remaining)
-      const position = f.neon ? swallowedPosition(f, remaining) : mouth(f)
+      const scale = f.external?.hasNeonRig ? remaining : Math.sqrt(remaining)
+      const position = f.external?.hasNeonRig ? swallowedPosition(f, remaining) : mouth(f)
       matrix.makeScale(scale, scale, scale).setPosition(position)
       food.setMatrixAt(food.count++, matrix)
     }
@@ -309,8 +305,6 @@ export function makeFish(scene, system, ground, neonFishTemplate = null, boundTe
       faceRotation(f, mesh.rotation)
       if (f.external) {
         f.external.update(f, dt)
-      } else if (f.neon) {
-        f.neon.update(f, dt)
       } else {
         mesh.material.uniforms.phase.value = f.phase
         mesh.material.uniforms.turn.value = f.turn

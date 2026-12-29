@@ -19,6 +19,10 @@ await withSite(async ({ url, newPage }) => {
   })
   await p.goto(url)
   await p.waitForSelector('#splash.done', { state: 'attached' })
+  if (!process.argv[2]) {
+    await p.keyboard.press('F2')
+    assert.equal(await p.locator('#debug, #debugPanel').count(), 0, '发布版不应提供调试入口')
+  }
   // 底部工具栏使用背景模糊，像素对比时排除其合成区域。
   await p.addStyleTag({ content: '.shade{display:none} *{backdrop-filter:none!important}' })
   const shot = async () => p.screenshot({ clip: { x: 276, y: 146, width: 740, height: 422 } })

@@ -149,11 +149,13 @@ export async function createFeeder({ canvas, camera, room, fish, redraw, notify 
     setActive,
     track,
     pour,
-    clearDrops() {
-      airborne.length = 0
-      shake = 0
-      redraw()
-    },
+    ...(import.meta.env?.DEV && {
+      clearDrops() {
+        airborne.length = 0
+        shake = 0
+        redraw()
+      },
+    }),
     hit,
     update,
   }

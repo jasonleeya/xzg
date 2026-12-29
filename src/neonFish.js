@@ -1,24 +1,34 @@
 import { MathUtils, Vector3 } from 'three'
-import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { mouth, sway } from './fishMouth.js'
-import { applyFishRefraction } from './modelRuntime.js'
 
-// 在共享模板上一次性设置贴图补光和折射。鱼嘴和鱼粮必须通过同一块玻璃投影。
-export function prepareNeonFish(template, shared) {
-  const materials = new Set()
-  template.traverse((part) => {
-    if (part.isMesh) materials.add(part.material)
+// 仅识别项目自带的八节骨架。用户导出的 Swim / Bite 优先使用通用动画播放器。
+export function supportsNeonRig(scene) {
+  const rig = scene.getObjectByName('NeonRig')
+  if (!rig) return false
+  let count = 0,
+    compatible = true
+  rig.traverse((part) => {
+    if (!part.isSkinnedMesh) return
+    const { bones } = part.skeleton
+    count++
+    if (
+      bones.length !== 8 ||
+      !bones.every((bone, i) => bone.name === (i ? 'Spine_' + i : 'Head')) ||
+      part.morphTargetDictionary?.MouthOpen === undefined
+    )
+      compatible = false
   })
-  for (const material of materials) {
-    material.metalness = 0
-    material.roughness = 0.58
-    material.color.multiplyScalar(1.35)
-    if (material.map) {
-      material.emissiveMap = material.map
-      material.emissive.setRGB(0.44, 0.58, 0.72)
-      material.emissiveIntensity = 1.05
-    }
-    applyFishRefraction(material, shared)
+  return count > 0 && compatible
+}
+
+export function lightNeonMaterial(material) {
+  material.metalness = 0
+  material.roughness = 0.58
+  material.color.multiplyScalar(1.35)
+  if (material.map && material.emissive) {
+    material.emissiveMap = material.map
+    material.emissive.setRGB(0.44, 0.58, 0.72)
+    material.emissiveIntensity = 1.05
   }
 }
 
@@ -51,11 +61,9 @@ export function swallowedPosition(f, remaining) {
     .lerp(f.swallowFrom, remaining * remaining)
 }
 
-export function createNeonFish(template) {
-  // 普通 Object3D.clone 会让新鱼仍引用模板的骨骼。只共享材质和几何数据。
-  const mesh = clone(template)
+export function animateNeonFish(mesh) {
   const parts = []
-  mesh.traverse((part) => {
+  mesh.getObjectByName('NeonRig').traverse((part) => {
     if (!part.isSkinnedMesh) return
     part.frustumCulled = false
     parts.push(part)
@@ -74,5 +82,5 @@ export function createNeonFish(template) {
       part.morphTargetInfluences[part.morphTargetDictionary.MouthOpen] = opening
     }
   }
-  return { mesh, update, dispose: () => skeleton.dispose() }
+  return update
 }

@@ -54,7 +54,7 @@ test('按体长居中，保留 Blender 鳍材质，同一模型按个体循环�
 test('鱼种目录中的每个新物种都能从零添加，删除和恢复时不会重复创建已有鱼', () => {
   const scene = new THREE.Group()
   const templates = new Map(fishSpecies.map(({ id }) => [id, makeTemplate()]))
-  const school = makeFish(scene, materialSystem({}), () => 0, null, templates)
+  const school = makeFish(scene, materialSystem({}), () => 0, templates)
   const counts = Object.fromEntries(fishSpecies.map(({ id }) => [id, 1]))
   school.setCounts({ ...counts, shrimp: 0 })
   for (const { id, displayLengthCm } of fishSpecies) {

@@ -252,7 +252,7 @@ export function createFeeding() {
   }
   return {
     settings,
-    clear,
+    ...(import.meta.env?.PROD ? {} : { clear }),
     add,
     canAdd,
     update,
