@@ -179,7 +179,7 @@ await withSite(async ({ url, newPage }) => {
   await p.waitForSelector('#splash.done', { state: 'attached' })
   await click('#edit')
   await click('[data-page=life]')
-  await click('#plus-gold')
+  await click('#plus-koi')
   assert.deepEqual((await state()).items, saved.items)
   assert.deepEqual((await state()).layers, saved.layers)
   await click('#finish')

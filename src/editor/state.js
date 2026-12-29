@@ -2,17 +2,10 @@ import { makeHeights, MIN_HEIGHT, MAX_HEIGHT } from './terrain.js'
 
 import { catalog, initialPebbles, MAX_PEBBLES } from './catalog.js'
 import { baseLayer, materials, BASE, MAX_LAYERS, maxDepth } from './layers.js'
+import { livestockSpecies } from '../fishSpecies.js'
 
-// species.id 是存档键，中文名字和绘制参数可以独立修改。
-// 花色数字对应 fish.js 中的鳞片着色分支。
-export const species = [
-  { id: 'koi', name: '红白锦鲤', patterns: [1, 4], color: '#f28a4d' },
-  { id: 'gold', name: '黄金鲤', patterns: [0, 5], color: '#ffc954' },
-  { id: 'tancho', name: '丹顶锦鲤', patterns: [3], color: '#ece6ce' },
-  { id: 'tricolor', name: '三色锦鲤', patterns: [2], color: '#c9b1a2' },
-  { id: 'neon', name: '霓虹灯鱼', patterns: [1], color: '#62d7e7' },
-  { id: 'shrimp', name: '樱花虾', color: '#fc6c57' },
-]
+// 一个生物物种只对应一个种群计数，锦鲤花色由模型贴图方案表达。
+export const species = livestockSpecies
 export const MAX_LIFE = 64,
   MAX_ITEMS = 100
 export const decorations = ['rock', 'grass', 'fern', 'red', 'wood']
@@ -30,7 +23,7 @@ export function initialLayout() {
     preset: true,
     substrate: 0,
     items: [],
-    life: { koi: 2, gold: 3, tancho: 1, tricolor: 1, neon: 12, shrimp: 0 },
+    life: Object.fromEntries(species.map(({ id }) => [id, id === 'koi' ? 7 : id === 'neon' ? 12 : 0])),
   }
 }
 export function serialize(state) {
@@ -77,15 +70,20 @@ export function parseLayout(text) {
     )
   )
     throw Error('景物数据有误')
-  if (
-    !data.life ||
-    Object.keys(data.life).length !== species.length ||
-    !species.every(({ id }) => Number.isInteger(data.life[id]) && data.life[id] >= 0) ||
-    totalLife(data) > MAX_LIFE
-  )
+  if (!data.life || typeof data.life !== 'object' || Array.isArray(data.life))
     throw Error('生物数量有误')
+  const life = Object.fromEntries(species.map(({ id }) => [id, 0]))
+  // 兼容早期把四种锦鲤花色拆成四个种群的布局，并保留所有其他已知物种数量。
+  const legacyKoi = ['gold', 'tancho', 'tricolor']
+  for (const [id, count] of Object.entries(data.life)) {
+    const speciesId = legacyKoi.includes(id) ? 'koi' : id
+    if (!Object.hasOwn(life, speciesId) || !Number.isSafeInteger(count) || count < 0)
+      throw Error('生物数量有误')
+    life[speciesId] += count
+  }
+  if (totalLife({ life }) > MAX_LIFE) throw Error('生物数量有误')
   const heights = Float32Array.from(data.heights)
-  const { life, items, preset, substrate } = data
+  const { items, preset, substrate } = data
   const layout = { version: 2, life, items, preset, substrate, heights }
   if (data.version === 1) {
     return { ...layout, active: 0, layers: [baseLayer(heights, substrate)], pebbles: initialPebbles() }

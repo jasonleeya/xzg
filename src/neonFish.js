@@ -1,10 +1,10 @@
 import { MathUtils, Vector3 } from 'three'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { mouth, sway } from './fishMouth.js'
-import { bend } from './optics.js'
+import { applyFishRefraction } from './modelRuntime.js'
 
 // 在共享模板上一次性设置贴图补光和折射。鱼嘴和鱼粮必须通过同一块玻璃投影。
-export function prepareNeonFish(template, { pane, planeOffset, optics, dry }) {
+export function prepareNeonFish(template, shared) {
   const materials = new Set()
   template.traverse((part) => {
     if (part.isMesh) materials.add(part.material)
@@ -18,17 +18,7 @@ export function prepareNeonFish(template, { pane, planeOffset, optics, dry }) {
       material.emissive.setRGB(0.44, 0.58, 0.72)
       material.emissiveIntensity = 1.05
     }
-    material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, { pane, planeOffset, optics, dry })
-      shader.vertexShader =
-        bend +
-        shader.vertexShader.replace(
-          '#include <project_vertex>',
-          `vec3 p = (modelMatrix * vec4(transformed, 1.)).xyz;
-         vec4 mvPosition = viewMatrix * vec4(apparent(p), 1.);
-         gl_Position = projectionMatrix * mvPosition;`,
-        )
-    }
+    applyFishRefraction(material, shared)
   }
 }
 

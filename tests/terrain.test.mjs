@@ -56,6 +56,42 @@ test('重新载入布局并拒绝越界、数量异常和缺损数据', () => {
   s.heights[7] = NaN
   assert.throws(() => parseLayout(serialize(s)))
 })
+test('旧锦鲤花色种群合并为同一物种，并在合并后检查数量上限', () => {
+  const legacy = JSON.parse(serialize(initialLayout()))
+  legacy.life = { gold: 3, tancho: 1, koi: 2, tricolor: 1, neon: 12 }
+
+  const parsed = parseLayout(JSON.stringify(legacy))
+  assert.equal(parsed.life.koi, 7)
+  assert.equal(parsed.life.gold, undefined)
+  assert.equal(parsed.life.tancho, undefined)
+  assert.equal(parsed.life.tricolor, undefined)
+  assert.equal(parsed.life.neon, 12)
+  assert.equal(totalLife(parsed), 19)
+  assert.deepEqual(parseLayout(serialize(parsed)).life, parsed.life)
+  legacy.life = { koi: 1, unknown: 1 }
+  assert.throws(() => parseLayout(JSON.stringify(legacy)), /生物数量有误/)
+
+  // 四种旧花色相加刚好到达全缸上限时仍可导入。
+  legacy.life = { koi: 58, gold: 3, tancho: 1, tricolor: 2 }
+  assert.equal(parseLayout(JSON.stringify(legacy)).life.koi, 64)
+
+  // 单是锦鲤花色合并后超限就应拒绝，不能在存档导入时悄悄截断。
+  legacy.life.tricolor = 3
+  assert.throws(() => parseLayout(JSON.stringify(legacy)), /生物数量有误/)
+
+  // 合并后的锦鲤合法，但加上其他鱼以后全缸超过 64 也应拒绝。
+  legacy.life = { koi: 58, gold: 3, tancho: 1, neon: 3 }
+  assert.throws(() => parseLayout(JSON.stringify(legacy)), /生物数量有误/)
+
+  // 相同的迁移规则同时适用于更早的 v1 布局。
+  legacy.version = 1
+  delete legacy.layers
+  delete legacy.pebbles
+  legacy.life = { koi: 2, gold: 3, tancho: 1, tricolor: 1, neon: 12 }
+  const v1 = parseLayout(JSON.stringify(legacy))
+  assert.equal(v1.life.koi, 7)
+  assert.equal(totalLife(v1), 19)
+})
 test('新操作会使已撤销的未来历史失效，写入失败时不丢掉内存数据', () => {
   const history = createHistory({
     getItem() {
@@ -65,10 +101,10 @@ test('新操作会使已撤销的未来历史失效，写入失败时不丢掉�
       throw Error()
     },
   })
-  history.change((s) => s.life.gold++)
+  history.change((s) => s.life.koi++)
   history.undo()
   history.change((s) => s.life.koi++)
   assert(!history.canRedo)
   assert.equal(history.save(), false)
-  assert.equal(history.state.life.koi, 3)
+  assert.equal(history.state.life.koi, initialLayout().life.koi + 1)
 })

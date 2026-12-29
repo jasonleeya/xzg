@@ -159,7 +159,7 @@ await withSite(async ({ url, newPage }) => {
   await click('#emptyLife')
   await click('#plus-shrimp')
   await click('#plus-shrimp')
-  await click('#plus-gold')
+  await click('#plus-koi')
   await click('#plus-neon')
   await click('#minus-neon')
   assert.equal(await page.textContent('#lifeCount'), '3 / 64')

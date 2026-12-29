@@ -4,9 +4,11 @@ import { time, surfaceWake } from './optics.js'
 import { createFeeding, MAX_PELLETS, PELLET_RADIUS, SWALLOW_TIME } from './feeding.js'
 import { faceRotation, lips, mouth } from './fishMouth.js'
 import { species, MAX_LIFE } from './editor/state.js'
+import { speciesById } from './fishSpecies.js'
 import { createSwimmer, settle, stepSchool } from './swimming.js'
 import { attachFishAttributes } from './fishAttributes.js'
 import { createNeonFish, swallowedPosition } from './neonFish.js'
+import { createBoundFish } from './modelRuntime.js'
 import { createShrimp } from './shrimp.js'
 const { sin, cos, pow, PI, abs, max, min, atan2 } = Math
 const smooth = (lo, hi, x) => {
@@ -156,15 +158,15 @@ const swim = [
   [5.49, 0.56, 0.472, 0.33, 0, 0.29],
 ]
 // 同种鱼共享几何数据。每条鱼独立更新骨骼或程序材质中的摆尾相位。
-export function makeFish(scene, system, ground, neonFishTemplate = null) {
+export function makeFish(scene, system, ground, neonFishTemplate = null, boundTemplates = new Map()) {
   let habitat,
     resetPosition = true
   let group = []
   const feeding = createFeeding()
   const shrimp = createShrimp(scene, system, ground)
   const geometries = new Map()
-  const original = ['koi', 'gold', 'tancho', 'tricolor', 'gold', 'koi', 'gold']
-  const defaults = swim.map((params, i) => ({ params, id: original[i] }))
+  // 每种鱼只有一个物种槽。锦鲤个体间的颜色由模型外观方案承载。
+  const defaults = swim.map((params) => ({ params, id: 'koi' }))
   for (let n = 0; n < 12; n++) {
     defaults.push({
       id: 'neon',
@@ -179,17 +181,21 @@ export function makeFish(scene, system, ground, neonFishTemplate = null) {
     })
   }
   function spawn(id, ordinal, params) {
-    const small = id === 'neon'
-    const [seed, h, z, size, pattern, pace] = params
-    const neon = small && neonFishTemplate ? createNeonFish(neonFishTemplate) : null
-    let mesh = neon?.mesh
+    const { small, displayLengthCm } = speciesById.get(id)
+    const [seed, h, z, baseSize, pattern, pace] = params
+    const boundTemplate = boundTemplates.get(id)
+    // 导入模型的可见长度和避障、进食使用同一尺寸。开局鱼群保留个体大小差异。
+    const size = boundTemplate ? (displayLengthCm / 25) * (baseSize / (small ? 0.201 : 0.407)) : baseSize
+    const external = boundTemplate ? createBoundFish(boundTemplate, id, size, ordinal) : null
+    const neon = id === 'neon' && !external && neonFishTemplate ? createNeonFish(neonFishTemplate) : null
+    let mesh = external?.mesh ?? neon?.mesh
     if (!mesh) {
       const key = small ? 'neon' : 'carp-' + pattern
       if (!geometries.has(key)) geometries.set(key, fishBody(pattern, small).mesh(null).geometry)
       mesh = new T.Mesh(geometries.get(key), system.create())
       mesh.frustumCulled = false
     }
-    mesh.scale.setScalar(size)
+    if (!external) mesh.scale.setScalar(size)
     scene.add(mesh)
     // 正弦分布仅用于开局构图，之后的位置完全由游动模拟决定。
     const toward = cos(seed)
@@ -206,7 +212,7 @@ export function makeFish(scene, system, ground, neonFishTemplate = null) {
     resetPosition = true
     // spread 会把 satiety getter 变成普通值，重新挂载属性别名，保证
     // 鱼对象与可扩展的个体属性包始终指向同一份饱食度。
-    return attachFishAttributes({ ...motion, id, ordinal, mesh, neon })
+    return attachFishAttributes({ ...motion, id, ordinal, mesh, neon, external })
   }
   function setCounts(counts) {
     shrimp.setCount(counts.shrimp)
@@ -224,11 +230,10 @@ export function makeFish(scene, system, ground, neonFishTemplate = null) {
       if (n < counts[id]) keep(id, n, params)
     }
     // 黄金角分布避免连续添加的鱼挤到同一条起始泳道。
-    for (const [index, { id, patterns }] of species.entries()) {
+    for (const [index, { id, patterns, small }] of species.entries()) {
       if (id === 'shrimp') continue
-      for (let n = ordinal[id]; n < counts[id]; n++) {
+      for (let n = ordinal[id] ?? 0; n < counts[id]; n++) {
         const phase = n * 2.39996 + index * 1.41
-        const small = id === 'neon'
         keep(id, n, [
           phase,
           0.98 + 0.34 * sin(phase * 1.45),
@@ -239,10 +244,13 @@ export function makeFish(scene, system, ground, neonFishTemplate = null) {
         ])
       }
     }
-    for (const { mesh, neon } of byId.values()) {
+    for (const { mesh, neon, external } of byId.values()) {
       scene.remove(mesh)
-      neon?.dispose()
-      if (mesh.material) mesh.material.dispose()
+      external?.dispose()
+      if (!external) {
+        neon?.dispose()
+        if (mesh.material) mesh.material.dispose()
+      }
     }
     group = next
   }
@@ -299,7 +307,9 @@ export function makeFish(scene, system, ground, neonFishTemplate = null) {
       const { mesh } = f
       mesh.position.set(f.x, f.y, f.z)
       faceRotation(f, mesh.rotation)
-      if (f.neon) {
+      if (f.external) {
+        f.external.update(f, dt)
+      } else if (f.neon) {
         f.neon.update(f, dt)
       } else {
         mesh.material.uniforms.phase.value = f.phase

@@ -11,6 +11,7 @@ import { materialSystem } from './materials.js'
 import { makeGarden } from './garden.js'
 import { makeFish } from './fish.js'
 import { prepareNeonFish } from './neonFish.js'
+import { loadFishModels } from './fishAssets.js'
 import { createFeeder } from './feeder/controller.js'
 import { observationHints } from './hints.js'
 import { makeParticles } from './particles.js'
@@ -79,9 +80,15 @@ async function start() {
   if (history.warning) notify(history.warning)
   const garden = makeGarden(gardenGroup, system.create())
   const ground = (x, z) => heightAt(history.state.heights, x, z)
-  const { scene: neonFishTemplate } = await new GLTFLoader().loadAsync(neonFishModel)
-  prepareNeonFish(neonFishTemplate, system.shared)
-  const fish = makeFish(animals, system, ground, neonFishTemplate)
+  const modelLoader = new GLTFLoader()
+  const boundTemplates = await loadFishModels(modelLoader, system.shared)
+  let neonFishTemplate = null
+  if (!boundTemplates.has('neon')) {
+    const loaded = await modelLoader.loadAsync(neonFishModel)
+    neonFishTemplate = loaded.scene
+    prepareNeonFish(neonFishTemplate, system.shared)
+  }
+  const fish = makeFish(animals, system, ground, neonFishTemplate, boundTemplates)
   fish.setCounts(history.state.life)
   makeParticles(animals, system.shared)
   let habitatDirty = true
