@@ -194,7 +194,7 @@ await withSite(async ({ url, newPage }) => {
   assert.equal(await p.textContent('#mealStatus'), '')
   await p.mouse.click(720, 450)
   await p.waitForFunction(() =>
-    /^已投\s+3\s+漂浮\s+2\s+下沉\s+1\s+落底\s+0\s+已吃\s+0/.test(
+    /^已投\s+5\s+漂浮\s+4\s+下沉\s+1\s+落底\s+0\s+已吃\s+0/.test(
       document.querySelector('#mealStatus').textContent,
     ),
   )
@@ -203,7 +203,7 @@ await withSite(async ({ url, newPage }) => {
   await p.mouse.move(800, 450)
   await p.waitForSelector('#scene.feed-aim')
   await p.mouse.dblclick(800, 450)
-  await p.waitForFunction(() => /^已投\s+9\s/.test(document.querySelector('#mealStatus').textContent))
+  await p.waitForFunction(() => /^已投\s+15\s/.test(document.querySelector('#mealStatus').textContent))
   assert.equal(await p.getAttribute('[data-view="3"]', 'aria-pressed'), 'true')
   await p.waitForSelector('#mealStatus')
   await snap('feeding-new')

@@ -3,10 +3,11 @@ export const W = 1.8,
   D = 0.78,
   H = 1.7,
   RIM = 1.785
+export const RIPPLE_CAPACITY = 16
 export const water = { value: 1 },
   time = { value: 0 },
   optics = { value: 1 },
-  ripples = { value: Array.from({ length: 5 }, () => new T.Vector4(0, 0, -20, 0)) }
+  ripples = { value: Array.from({ length: RIPPLE_CAPACITY }, () => new T.Vector4(0, 0, -20, 0)) }
 let slot = 0
 // 统一的局部扰动入口。鱼背接近水面或玩家触水时发出事件，后续出水口也能使用。
 export function disturb(x, z, energy, at = time.value) {
@@ -64,7 +65,7 @@ vec3 roomLight(vec3 origin,vec3 direction,float lod){
 `
 export const waveCode = `
 uniform float time,water,optics;
-uniform vec4 ripples[5];
+uniform vec4 ripples[16];
 float ring(vec2 p, vec2 center, float t,float energy){
  float r=length(p-center), s=r-.47*t;
  return energy*sin(56.*s)*exp(-42.*s*s-1.08*t)*smoothstep(0.,.06,t);
@@ -73,7 +74,7 @@ float wave(vec2 p){
  float t=time;
  float y=.0024*sin(p.x*8.+p.y*6.-t*1.8)+.0026*sin(p.y*13.-p.x*4.+t*1.9)
  +.0015*sin(17.*p.x+4.*sin(p.y*3.+t*.7)+t*2.1)+.0008*sin(dot(p,vec2(14.,23.))-t*2.9);
- for(int i=0;i<5;i++){
+ for(int i=0;i<16;i++){
    vec4 hit=ripples[i];
    float age=t-hit.z;
    if(age>=0. && age<3.8)y+=ring(p,hit.xy,age,hit.w);

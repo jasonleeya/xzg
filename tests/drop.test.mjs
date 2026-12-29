@@ -75,7 +75,7 @@ test('移动瓶口不改变已投出的轨迹，暂停冻结位置，重力下�
   assert(drop.position.distanceTo(landing) < 1e-7)
 })
 
-test('三粒错峰入水，空中的颗粒不计龄，鱼在入水后才能发现并吃掉饲料', () => {
+test('五粒错峰入水，空中的颗粒不计龄，鱼在入水后才能发现并吃掉饲料', () => {
   const batch = ration('floating', 0, 0, () => 0.5)
   const airborne = release(batch, new Vector3(0, H + 0.39, 0))
   const feeding = createFeeding()
@@ -103,7 +103,7 @@ test('三粒错峰入水，空中的颗粒不计龄，鱼在入水后才能发�
       assert.equal(fish.meal, first)
     }
   }
-  assert.equal(arrivals.length, 3)
+  assert.equal(arrivals.length, 5)
   assert(arrivals[0] > 1 && arrivals[0] < arrivals[1] && arrivals[1] < arrivals[2])
   assert(first.eaten)
   assert.equal(feeding.eaten, 1)

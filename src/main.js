@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { images, icons as ICONS } from './resources.js'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { images, neonFishModel, icons as ICONS } from './resources.js'
 import { createHistory } from './editor/state.js'
 import { heightAt } from './editor/terrain.js'
 import { createEditor } from './editor/controller.js'
@@ -9,6 +10,7 @@ import { roomScene } from './room.js'
 import { materialSystem } from './materials.js'
 import { makeGarden } from './garden.js'
 import { makeFish } from './fish.js'
+import { prepareNeonFish } from './neonFish.js'
 import { createFeeder } from './feeder/controller.js'
 import { observationHints } from './hints.js'
 import { makeParticles } from './particles.js'
@@ -44,6 +46,12 @@ async function start() {
   const room = new T.Scene(),
     inner = new T.Scene(),
     camera = new T.PerspectiveCamera(30, 1, 0.03, 110)
+  // The imported GLB uses standard PBR materials while the aquarium surfaces
+  // use custom shaders. A soft underwater fill keeps the GLB texture visible.
+  const neonFill = new T.AmbientLight(0xffffff, 1.45)
+  const neonKey = new T.DirectionalLight(0xfff3dc, 1.8)
+  neonKey.position.set(-0.6, 2.1, 1.2)
+  inner.add(neonFill, neonKey)
   // 图片与手部模型的开发、发布路径都由 Vite 解析。
   const loader = new T.TextureLoader(),
     textures = {}
@@ -71,7 +79,9 @@ async function start() {
   if (history.warning) notify(history.warning)
   const garden = makeGarden(gardenGroup, system.create())
   const ground = (x, z) => heightAt(history.state.heights, x, z)
-  const fish = makeFish(animals, system, ground)
+  const { scene: neonFishTemplate } = await new GLTFLoader().loadAsync(neonFishModel)
+  prepareNeonFish(neonFishTemplate, system.shared)
+  const fish = makeFish(animals, system, ground, neonFishTemplate)
   fish.setCounts(history.state.life)
   makeParticles(animals, system.shared)
   let habitatDirty = true
@@ -116,6 +126,7 @@ async function start() {
   }
   function feedMode(active) {
     if (active === feeder.active) return
+    if (!active) stopFeedHold()
     feeder.setActive(active)
     if (active) {
       setPanel(false)
@@ -236,7 +247,45 @@ async function start() {
   let origin = null,
     originOverOpening = false,
     pinch = 0,
-    moved = false
+    moved = false,
+    feedHold = null
+  const HOLD_DELAY = 360
+  const POUR_INTERVAL = 300
+  function stopFeedHold() {
+    if (!feedHold) return false
+    const triggered = feedHold.triggered
+    clearTimeout(feedHold.delay)
+    clearInterval(feedHold.timer)
+    feedHold = null
+    return triggered
+  }
+  function startFeedHold(e) {
+    stopFeedHold()
+    if (!feeder.active || !originOverOpening) return
+    feedHold = { pointerId: e.pointerId, latest: e, triggered: false, delay: 0, timer: 0 }
+    feedHold.delay = window.setTimeout(() => {
+      if (!feedHold || !points.has(feedHold.pointerId) || moved || !originOverOpening) return
+      const pourOnce = () => {
+        if (!feedHold || !originOverOpening) return false
+        const point = feedHold.latest
+        if (!point || !feeder.hit(point)) {
+          stopFeedHold()
+          return false
+        }
+        const success = feeder.pour(point)
+        if (success && paused) pause(false)
+        if (!success) {
+          stopFeedHold()
+          return false
+        }
+        return true
+      }
+      if (!pourOnce()) return
+      feedHold.triggered = true
+      notify('连续投喂中，松开停止')
+      feedHold.timer = window.setInterval(pourOnce, POUR_INTERVAL)
+    }, HOLD_DELAY)
+  }
   const spread = () => {
     let [a, b] = points.values()
     return Math.hypot(a.x - b.x, a.y - b.y)
@@ -251,6 +300,7 @@ async function start() {
       feeder.track(e)
       originOverOpening = feeder.active && !!feeder.hit(e)
       moved = false
+      startFeedHold(e)
     } else if (points.size === 2) {
       pinch = spread()
       moved = true
@@ -266,6 +316,7 @@ async function start() {
       x = e.clientX,
       y = e.clientY
     points.set(e.pointerId, { x, y })
+    if (feedHold?.pointerId === e.pointerId) feedHold.latest = e
     if (points.size === 2) {
       let next = spread()
       goal[2] = clamp((goal[2] * next) / Math.max(1, pinch), 0.62, 2.7)
@@ -273,6 +324,7 @@ async function start() {
       choose(-1)
     } else if (points.size === 1) {
       if (!moved && Math.hypot(x - origin[0], y - origin[1]) < 4) return
+      stopFeedHold()
       moved = true
       feeder.track(null)
       goal[0] -= (x - prev.x) * 0.006
@@ -290,7 +342,8 @@ async function start() {
       !moved &&
       e.button === 0 &&
       Math.hypot(e.clientX - origin[0], e.clientY - origin[1]) < 4
-    if (feeder.active && click) {
+    const continuous = stopFeedHold()
+    if (feeder.active && click && !continuous) {
       if (originOverOpening && feeder.pour(e) && paused) pause(false)
     } else if (!editor.sculpt && click && !paused) {
       const ray = new T.Raycaster()
@@ -304,7 +357,12 @@ async function start() {
     points.delete(e.pointerId)
     if (feeder.active && !points.size) feeder.track(e.pointerType === 'touch' ? null : e)
   }
-  canvas.onlostpointercapture = canvas.onpointercancel = (e) => points.delete(e.pointerId)
+  canvas.onlostpointercapture = canvas.onpointercancel = (e) => {
+    stopFeedHold()
+    points.delete(e.pointerId)
+  }
+  window.addEventListener('blur', stopFeedHold)
+  canvas.addEventListener('pointerleave', stopFeedHold)
   canvas.addEventListener(
     'wheel',
     (e) => {

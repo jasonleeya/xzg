@@ -11,7 +11,7 @@ import {
 } from '../src/editor/layers.js'
 import { scatter } from '../src/editor/catalog.js'
 import { createFeeding, MAX_PELLETS, ration } from '../src/feeding.js'
-import { W, D, H, surfaceWake } from '../src/optics.js'
+import { W, D, H, RIPPLE_CAPACITY, disturb, ripples, surfaceWake } from '../src/optics.js'
 
 test('火山石打底，水草泥局部铺设，擦除、调序和删除不损伤其他层', () => {
   const s = initialLayout()
@@ -78,10 +78,10 @@ test('单击精确撒一粒，稀疏随机拖动不依赖指针频率，捡起�
   assert(list.every((p) => p.x > -1.5))
 })
 const tank = { floor: () => 0.22, surface: () => 0.19 }
-test('一次只撒三粒，紧邻指定落点，缸角入水也不会穿墙', () => {
+test('一次只撒五粒，紧邻指定落点，缸角入水也不会穿墙', () => {
   const batch = ration('mixed', -1.24, 0.48, () => 0.7)
-  assert.equal(batch.length, 3)
-  assert.equal(new Set(batch.map((p) => p.x)).size, 3)
+  assert.equal(batch.length, 5)
+  assert(new Set(batch.map((p) => `${p.x},${p.z}`)).size > 1)
   for (const p of batch) {
     assert(Math.hypot(p.x + 1.24, p.z - 0.48) <= 0.065)
     assert.equal(p.y, H - 0.012)
@@ -99,19 +99,19 @@ test('逐粒入水可立即追加，按各自入水时间清理，统计结束�
   const feeding = createFeeding()
   assert.equal(feeding.report(), '')
   for (const p of ration('mixed', 0, 0)) assert(feeding.add([p]))
-  assert.equal(feeding.report(), '已投 3　漂浮 2　下沉 1　落底 0　已吃 0')
+  assert.equal(feeding.report(), '已投 5　漂浮 4　下沉 1　落底 0　已吃 0')
   feeding.update([], 2, tank)
   assert(feeding.add(ration('sinking', 1, 0)))
-  assert.equal(feeding.report(), '已投 6　漂浮 2　下沉 4　落底 0　已吃 0')
-  feeding.update([], 80, tank)
-  assert.equal(feeding.report(), '已投 6　漂浮 0　下沉 0　落底 6　已吃 0')
-  feeding.update([], 11, tank)
+  assert.equal(feeding.report(), '已投 10　漂浮 4　下沉 6　落底 0　已吃 0')
+  feeding.update([], 120, tank)
+  assert.equal(feeding.report(), '已投 10　漂浮 0　下沉 0　落底 10　已吃 0')
+  feeding.update([], 301, tank)
   assert.equal(feeding.pellets.length, 0)
-  assert.match(feeding.report(), /清理 6$/)
+  assert.match(feeding.report(), /清理 10$/)
   feeding.update([], 3, tank)
   assert.equal(feeding.report(), '')
   assert(feeding.add(ration('floating', 0, 0)))
-  assert.equal(feeding.report(), '已投 3　漂浮 3　下沉 0　落底 0　已吃 0')
+  assert.equal(feeding.report(), '已投 5　漂浮 5　下沉 0　落底 0　已吃 0')
 })
 test('颗粒容量不足时整份拒绝，旧饲料清理后释放容量', () => {
   const feeding = createFeeding()
@@ -121,7 +121,8 @@ test('颗粒容量不足时整份拒绝，旧饲料清理后释放容量', () =>
   assert(!feeding.canAdd(batch.length))
   assert(!feeding.add(batch))
   assert.equal(feeding.pellets.length, MAX_PELLETS - 1)
-  feeding.update([], 100, tank)
+  feeding.update([], 251, tank)
+  feeding.update([], 301, tank)
   assert(feeding.canAdd(MAX_PELLETS))
 })
 test('饲料按类别漂浮或下沉，无鱼时停在表面，暂停时静止', () => {
@@ -131,15 +132,34 @@ test('饲料按类别漂浮或下沉，无鱼时停在表面，暂停时静止',
     assert(!feeding.add([]))
     feeding.update([], 2, tank)
     const count = feeding.pellets.filter((p) => p.state === 'floating').length
-    assert.equal(count, kind === 'mixed' ? 2 : kind === 'floating' ? 3 : 0)
+    assert.equal(count, kind === 'mixed' ? 4 : kind === 'floating' ? 5 : 0)
     const before = structuredClone(feeding.pellets)
     feeding.update([], 0, tank)
     assert.deepEqual(feeding.pellets, before)
-    // 这批浮水料先漂浮更长时间，按较慢的默认沉速在约 100 秒内触底。
-    for (let i = 0; i < 3000; i++) feeding.update([], 1 / 40, tank)
-    assert.equal(feeding.pellets.length, 3)
+    // 浮水料先漂浮更长时间，随后才沉到底床。这里保留未过期的落底窗口。
+    const steps = kind === 'sinking' ? 4800 : kind === 'mixed' ? 4800 : 5200
+    for (let i = 0; i < steps; i++) feeding.update([], 1 / 40, tank)
+    assert.equal(feeding.pellets.length, 5)
     assert(feeding.pellets.every((p) => p.state === 'resting' && Math.abs(p.y - 0.202) < 1e-6))
   }
+})
+test('浮在水面的鱼粮会沿不同方向明显散开，下沉颗粒仍只轻微漂移', () => {
+  const floating = createFeeding()
+  floating.add(ration('floating', 0, 0, () => 0.5))
+  floating.update([], 12, tank)
+  const spread = Math.max(
+    ...floating.pellets.flatMap((a, i) =>
+      floating.pellets.slice(i + 1).map((b) => Math.hypot(a.x - b.x, a.z - b.z)),
+    ),
+  )
+  assert(spread > 0.5, `漂浮鱼粮间距应明显增加，实际为 ${spread}`)
+
+  const sinking = createFeeding()
+  const [pellet] = ration('sinking', 0, 0, () => 0.5)
+  const start = { x: pellet.x, z: pellet.z }
+  sinking.add([pellet])
+  sinking.update([], 1, tank)
+  assert(Math.hypot(pellet.x - start.x, pellet.z - start.z) < 0.01)
 })
 test('沉速默认降至四成五，已入水的颗粒可实时调速，下沉途中不会被当作残饵清理', () => {
   const feeding = createFeeding()
@@ -157,6 +177,8 @@ test('沉速默认降至四成五，已入水的颗粒可实时调速，下沉�
   feeding.update([], 1, tank)
   assert(Math.abs(held - p.y - 0.09) < 1e-6)
   feeding.update([], 40, tank)
+  assert.equal(feeding.pellets.length, 1)
+  feeding.update([], 301, tank)
   assert.equal(feeding.pellets.length, 0)
   assert.equal(feeding.eaten, 0)
 })
@@ -189,6 +211,14 @@ test('深水和静止时不会反复发同心圆，靠近水面或移动后产�
   wake(4)
   assert.equal(events.length, 2)
   assert(events[1][0] > events[0][0])
+})
+test('新水波不会立即覆盖仍在扩散的水波', () => {
+  assert.equal(ripples.value.length, RIPPLE_CAPACITY)
+  const events = Array.from({ length: 8 }, (_, i) => ({ x: 10 + i, z: -i, energy: 0.01, at: 100 + i * 0.1 }))
+  for (const event of events) disturb(event.x, event.z, event.energy, event.at)
+  for (const event of events) {
+    assert(ripples.value.some((wave) => wave.x === event.x && wave.y === event.z))
+  }
 })
 test('稍远的可见饲料会被发现，仍受距离和硬景遮挡限制', () => {
   const detect = (small, distance, blocked = false) => {

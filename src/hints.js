@@ -34,9 +34,9 @@ export function observationHints() {
 
 export function feedingHints(food, lowView = false) {
   if (touch.matches) {
-    showHints(lowView ? '切换俯视' : '轻点缸口撒粮', ['收起', '退出投喂'])
+    showHints(lowView ? '切换俯视' : '轻点缸口撒粮，长按连续投喂', ['收起', '退出投喂'])
     return
   }
   const where = lowView ? ['4', '俯视缸口'] : food || '移至缸口'
-  showHints(where, ['左键', '撒粮'], ['右键', '收起并回正'])
+  showHints(where, ['左键', '点按撒粮，长按连续投喂'], ['右键', '收起并回正'])
 }

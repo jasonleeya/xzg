@@ -33,6 +33,17 @@ test('单鱼在开阔区也会加速、滑行和改向，暂停后完全静止',
   stepSchool(group, 0, tank)
   assert.deepEqual(previous, f)
 })
+test('鱼持续顶在无法通过的硬景前时会换向并释放卡住的进食目标', () => {
+  const f = fish(0)
+  const meal = { x: 0.8, y: 1.68, z: 0, state: 'floating' }
+  f.meal = meal
+  const habitat = { floor: () => 2, plants: () => 0 }
+  const group = [f]
+  for (let i = 0; i < 3 / dt; i++) stepSchool(group, dt, habitat)
+  assert.equal(f.meal, null)
+  assert(f.wait > 0)
+  assert.notEqual(f.course, f.yaw)
+})
 test('迎面游动时在鱼头接触前转向，保持间距', () => {
   const a = fish(-0.64),
     b = fish(0.64, Math.PI, 2)
@@ -100,15 +111,21 @@ test('附近的鱼发现颗粒并吃下，吞咽后暂时停止追食', () => {
   assert.equal(f.satiety, 16)
   assert.equal(f.attributes.satiety, 16)
   assert(f.swallow > 0)
-  assert(f.digest >= 3 && f.digest <= 4.34)
+  assert(f.digest >= 1 && f.digest <= 1.45)
   assert(feeding.add(ration('mixed', f.x, f.z)))
-  assert.equal(feeding.report(), '已投 5　漂浮 2　下沉 2　落底 0　已吃 1')
-  for (let i = 0; i < 175; i++) {
+  assert.equal(feeding.report(), '已投 7　漂浮 4　下沉 2　落底 0　已吃 1')
+  for (let i = 0; i < 55; i++) {
     feeding.update(group, dt, tank)
     stepSchool(group, dt, tank)
     assert(!f.meal)
   }
   assert.equal(feeding.eaten, 1)
+  for (let i = 0; i < 120; i++) {
+    feeding.update(group, dt, tank)
+    stepSchool(group, dt, tank)
+    if (f.meal) break
+  }
+  assert(f.digest >= 0)
 })
 
 test('大鱼转头仰身时，嘴前、脸颊旁的颗粒必须碰到鱼唇才能吃掉', () => {
@@ -171,13 +188,43 @@ test('沉底鱼粮扩大观察范围后，小鱼会加速俯身并吃到砂面�
   const [pellet] = ration('sinking', 0, 0, () => 0.5)
   Object.assign(pellet, { x: 0, z: 0, y: 0.162, state: 'resting' })
   feeding.add([pellet])
+  let peaked = false
   for (let i = 0; i < 12 / dt && !pellet.eaten; i++) {
     feeding.update([f], dt, tank)
     stepSchool([f], dt, tank)
+    peaked ||= f.peck > 0.12
   }
   assert(pellet.eaten)
+  assert(peaked)
   assert.equal(f.satiety, 35)
   assert.equal(f.attributes.satiety, 35)
+})
+
+test('落在石面上的沉底鱼粮可从上方被发现并吃到', () => {
+  const feeding = createFeeding()
+  const habitat = {
+    floor: (x) => (x > -0.2 ? 0.72 : 0.15),
+    surface: (x) => (x > -0.2 ? 0.68 : 0.15),
+    plants: () => 0,
+  }
+  const f = createSwimmer({
+    x: -0.75,
+    y: 1.25,
+    z: 0,
+    yaw: 0,
+    seed: 3,
+    size: 0.2,
+    pace: 0.28,
+    small: true,
+  })
+  const [pellet] = ration('sinking', 0, 0, () => 0.5)
+  Object.assign(pellet, { x: 0, z: 0, y: 0.692, state: 'resting' })
+  feeding.add([pellet])
+  for (let i = 0; i < 8 / dt && !pellet.eaten; i++) {
+    feeding.update([f], dt, habitat)
+    stepSchool([f], dt, habitat)
+  }
+  assert(pellet.eaten)
 })
 
 test('追食状态会以更高速度和加速度启动', () => {
@@ -218,6 +265,7 @@ test('饱食、暂停、消耗和重置独立生效，喂饱会停止已锁定�
   setSatiety(f, 0)
   assert.equal(f.attributes.satiety, 0)
   f.small = true
+  feeding.clear(group)
   feeding.settings.digest = 0
   const [fresh] = ration('sinking', 0, 0)
   Object.assign(fresh, mouth(f), { rate: 0 })

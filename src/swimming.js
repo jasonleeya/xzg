@@ -36,8 +36,15 @@ export function createSwimmer({ x, y, z, yaw, size, pace, small = false, seed = 
       clock: seed,
       nextChoice: 0.4 + abs(sin(3 * seed)) * 1.8,
       dash: 1,
-      // 追食时保存平滑后的水平航向，避免目标落到身下时左右绕圈。
-      foodBearing: null,
+      // 吞食后短暂休息，避免鱼一边消化一边追逐下一颗。
+      feedPause: 0,
+      // 接近鱼粮时短暂伸嘴，和 fishMouth 共用同一接触范围。
+      biteStretch: 0,
+      biteStretchTarget: 0,
+      blockedFor: 0,
+      // 啄食脉冲。只在最后接近阶段前突，不改变普通游动。
+      peck: 0,
+      peckTarget: 0,
       neighbors: [],
       full: false,
       digest: 0,
@@ -102,18 +109,9 @@ function intention(f, food) {
     const dx = food.x - f.x,
       dz = food.z - f.z
     const distance = hypot(dx, dz)
-    // 远距离持续修正目标方位。对方位变化做短时平滑，接近鱼嘴时
-    // 由 steer 限制转角，避免鱼粮落到身下后方位角跳变造成螺旋跟随。
-    const targetBearing = atan2(dz, dx)
-    const lockRange = 0.05 + 0.18 * f.size
-    if (!Number.isFinite(f.foodBearing)) f.foodBearing = targetBearing
-    else {
-      const response = distance <= lockRange ? 0.08 : 0.16
-      f.foodBearing = wrap(
-        f.foodBearing + clamp(wrap(targetBearing - f.foodBearing), -response, response),
-      )
-    }
-    heading = f.foodBearing
+    // 远距离持续指向目标，接近嘴部时由 steer 限制转角。直接使用当前
+    // 目标方位，避免平滑角在颗粒正下方累积成螺旋。
+    heading = atan2(dz, dx)
     level = food.y
     // 远处发现食物就立刻提速，接近鱼唇时仍保持足够的爬行速度。
     // 速度上限低于两倍半巡航速度，便于避让逻辑在追食时仍有余量。
@@ -125,7 +123,18 @@ function intention(f, food) {
     // 判断最后减速，避免小鱼在砂面上方悬停直到追食超时。
     const mouthDistance = hypot(dx, dz, food.y - f.y)
     const biteApproach = clamp((mouthDistance - (0.467 * f.size + 0.055)) / 0.25, 0, 1)
-    speed = f.cruise * (0.55 + (pursuit - 0.55) * biteApproach)
+    const biteWindow = 0.22 + 0.22 * f.size
+    // 这是鱼身局部坐标的伸嘴量，乘上体型后才是世界距离。
+    f.biteStretchTarget = 0.26 * clamp((biteWindow - mouthDistance) / biteWindow, 0, 1)
+    const peckWindow = 0.2 + 0.35 * f.size
+    f.peckTarget = clamp((peckWindow - mouthDistance) / peckWindow, 0, 1)
+    // 接近颗粒时只收掉远距离冲刺的一部分，仍保持高于巡航的追食速度，
+    // 避免鱼在鱼粮旁边突然失速，沉粮继续下沉后把鱼甩开。
+    // 进入嘴部范围后仍保持明显的追食速度，避免鱼在颗粒旁边失速。
+    speed = f.cruise * (1.35 + (pursuit - 1.35) * biteApproach)
+  } else {
+    f.biteStretchTarget = 0
+    f.peckTarget = 0
   }
   return { heading, level, speed }
 }
@@ -219,7 +228,8 @@ function steer(f, habitat, food) {
     const horizontal = hypot(food.x - f.x, food.z - f.z)
     // 落底时嘴需要真正朝向砂面。过大的最小距离会把俯角限制在约
     // -0.7 弧度，鱼身虽已贴底，嘴尖仍悬在颗粒上方。
-    const pitchDistance = max(horizontal, food.state === 'resting' ? 0.035 : 0.16)
+    const mouthReach = 0.467 * f.size
+    const pitchDistance = max(horizontal - mouthReach, food.state === 'resting' ? 0.035 : 0.08)
     const approach = atan2(level - f.y, pitchDistance)
     pitch = clamp(approach + 0.17 * vertical, -0.85, min(0.9, waterLimit))
   }
@@ -250,7 +260,11 @@ function steer(f, habitat, food) {
   }
   // 锁定最后的追食方位后只做小幅修正。候选角度中的大弯会让鱼在
   // 颗粒正下方反复翻转，画面上看起来像点头或螺旋。
-  if (food && hypot(food.x - f.x, food.z - f.z) <= 0.05 + 0.18 * f.size) {
+  const foodHorizontal = food ? hypot(food.x - f.x, food.z - f.z) : Infinity
+  // 贴底时鱼身不能继续下降，最后一段必须保持鱼头朝向颗粒，避免在砂面
+  // 上绕圈。水中的颗粒仍交给避障候选方向处理，保留自然的转弯。
+  const biteLockRange = food ? 0.42 + 0.4 * f.size : 0
+  if (food && foodHorizontal <= biteLockRange) {
     desiredTurn = clamp(wrap(heading - f.yaw), -0.35, 0.35)
     desiredPitch = pitch
   }
@@ -262,7 +276,9 @@ function steer(f, habitat, food) {
   }
   f.desiredTurn = desiredTurn
   f.desiredPitch = desiredPitch
-  f.desiredSpeed = speed * (1 - 0.78 * brake) * (1 - 0.19 * min(1, abs(desiredTurn)))
+  // 追食时不能让避障刹车把鱼停在鱼粮旁边。路线选择仍然负责绕开硬景，
+  // 速度保持在进食速度，鱼嘴接触窗口会处理最后一小段距离。
+  f.desiredSpeed = food ? speed : speed * (1 - 0.78 * brake) * (1 - 0.19 * min(1, abs(desiredTurn)))
 }
 
 // 沿鱼身取五个采样点，估计这一方向的最低安全高度。
@@ -318,6 +334,12 @@ function advance(f, dt, habitat) {
   const maxRate = f.meal ? (f.small ? 4.2 : 3.35) : f.small ? 3.15 : 2.15
   const turn = clamp(f.desiredTurn * 2.35, -maxRate, maxRate)
   f.turn = blend(f.turn, turn, 1 - Math.exp(-dt * (f.meal ? 8 : f.small ? 7 : 5.2)))
+  f.biteStretch = blend(
+    f.biteStretch ?? 0,
+    f.meal ? (f.biteStretchTarget ?? 0) : 0,
+    1 - Math.exp(-dt * (f.meal ? 18 : 8)),
+  )
+  f.peck = blend(f.peck ?? 0, f.meal ? (f.peckTarget ?? 0) : 0, 1 - Math.exp(-dt * 28))
   // 追食时立即俯身或抬头，落底颗粒不必等到鱼游到附近才调整姿态。
   // 下沉目标的高度变化连续而缓慢，给俯仰更长的响应时间可减少点头。
   // 漂浮和落底目标仍保持快速俯身，确保嘴尖能及时接触颗粒。
@@ -328,9 +350,16 @@ function advance(f, dt, habitat) {
   f.yaw = wrap(f.yaw + dt * f.turn)
   const dx = cos(f.yaw),
     dz = sin(f.yaw)
-  const step = dt * f.speed * cos(f.pitch)
+  let step = dt * f.speed * cos(f.pitch)
+  if (f.meal && f.peck > 0.12) {
+    // 啄食阶段给一个瞬时前突，避免鱼唇和颗粒都在移动时擦肩而过。
+    // 前突仍经过下面的硬景净空检查，不会穿过石头。
+    step += dt * 0.52 * clamp(f.peck, 0, 1)
+  }
   const xBound = HALF_WIDTH - f.size * (0.19 + 0.41 * abs(dx))
   const zBound = HALF_DEPTH - f.size * (0.19 + 0.41 * abs(dz))
+  const previousX = f.x,
+    previousZ = f.z
   const x = clamp(f.x + dx * step, -xBound, xBound)
   const z = clamp(f.z + dz * step, -zBound, zBound)
   // 近身保险只负责最后一小段，在陡壁前减速，限制每步可爬升的高度。
@@ -341,6 +370,23 @@ function advance(f, dt, habitat) {
     f.z = z
   } else f.speed *= Math.exp(-dt * 4)
   f.y = clamp(f.y + dt * f.speed * sin(f.pitch), min(low, f.y + dt * 0.32), top)
+  const moved = hypot(f.x - previousX, f.z - previousZ)
+  const expected = dt * max(f.desiredSpeed ?? 0, f.cruise * 0.5)
+  f.blockedFor =
+    moved < expected * 0.12 ? (f.blockedFor ?? 0) + dt : max(0, (f.blockedFor ?? 0) - dt * 2)
+  if (f.blockedFor >= 1.4) {
+    // 连续推进行不通时先松开目标并换一个斜向，给狭窄转角和硬景一次脱困机会。
+    const side = random(f) < 0.5 ? -1 : 1
+    f.course = f.yaw + side * (1.05 + 0.42 * random(f))
+    f.nextChoice = max(f.nextChoice, 1.35)
+    f.speed = max(f.speed, f.cruise * 0.7)
+    if (f.meal) {
+      f.meal = null
+      f.chase = 0
+      f.wait = max(f.wait ?? 0, 1.8)
+    }
+    f.blockedFor = 0
+  }
   f.phase +=
     dt * ((f.small ? 5.4 : 3.1) + ((f.small ? 11.6 : 6.7) * f.speed) / f.cruise + 1.54 * abs(f.turn))
 }

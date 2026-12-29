@@ -6,6 +6,7 @@ import { faceRotation, lips, mouth } from './fishMouth.js'
 import { species, MAX_LIFE } from './editor/state.js'
 import { createSwimmer, settle, stepSchool } from './swimming.js'
 import { attachFishAttributes } from './fishAttributes.js'
+import { createNeonFish, swallowedPosition } from './neonFish.js'
 import { createShrimp } from './shrimp.js'
 const { sin, cos, pow, PI, abs, max, min, atan2 } = Math
 const smooth = (lo, hi, x) => {
@@ -154,8 +155,8 @@ const swim = [
   [3.48, 1.09, 0.27, 0.386, 4, 0.246],
   [5.49, 0.56, 0.472, 0.33, 0, 0.29],
 ]
-// 同种鱼共享几何数据。单独保留材质，给每条鱼传自己的摆尾相位。
-export function makeFish(scene, system, ground) {
+// 同种鱼共享几何数据。每条鱼独立更新骨骼或程序材质中的摆尾相位。
+export function makeFish(scene, system, ground, neonFishTemplate = null) {
   let habitat,
     resetPosition = true
   let group = []
@@ -180,10 +181,14 @@ export function makeFish(scene, system, ground) {
   function spawn(id, ordinal, params) {
     const small = id === 'neon'
     const [seed, h, z, size, pattern, pace] = params
-    const key = small ? 'neon' : 'carp-' + pattern
-    if (!geometries.has(key)) geometries.set(key, fishBody(pattern, small).mesh(null).geometry)
-    const mesh = new T.Mesh(geometries.get(key), system.create())
-    mesh.frustumCulled = false
+    const neon = small && neonFishTemplate ? createNeonFish(neonFishTemplate) : null
+    let mesh = neon?.mesh
+    if (!mesh) {
+      const key = small ? 'neon' : 'carp-' + pattern
+      if (!geometries.has(key)) geometries.set(key, fishBody(pattern, small).mesh(null).geometry)
+      mesh = new T.Mesh(geometries.get(key), system.create())
+      mesh.frustumCulled = false
+    }
     mesh.scale.setScalar(size)
     scene.add(mesh)
     // 正弦分布仅用于开局构图，之后的位置完全由游动模拟决定。
@@ -201,7 +206,7 @@ export function makeFish(scene, system, ground) {
     resetPosition = true
     // spread 会把 satiety getter 变成普通值，重新挂载属性别名，保证
     // 鱼对象与可扩展的个体属性包始终指向同一份饱食度。
-    return attachFishAttributes({ ...motion, id, ordinal, mesh })
+    return attachFishAttributes({ ...motion, id, ordinal, mesh, neon })
   }
   function setCounts(counts) {
     shrimp.setCount(counts.shrimp)
@@ -234,9 +239,10 @@ export function makeFish(scene, system, ground) {
         ])
       }
     }
-    for (const { mesh } of byId.values()) {
+    for (const { mesh, neon } of byId.values()) {
       scene.remove(mesh)
-      mesh.material.dispose()
+      neon?.dispose()
+      if (mesh.material) mesh.material.dispose()
     }
     group = next
   }
@@ -261,8 +267,10 @@ export function makeFish(scene, system, ground) {
     // 碰唇后仍画出短暂的吞入口腔过程，低帧率下也能看见最后的接触。
     for (const f of group) {
       if (!f.swallow) continue
-      const scale = Math.sqrt(f.swallow / SWALLOW_TIME)
-      matrix.makeScale(scale, scale, scale).setPosition(mouth(f))
+      const remaining = f.swallow / SWALLOW_TIME
+      const scale = f.neon ? remaining : Math.sqrt(remaining)
+      const position = f.neon ? swallowedPosition(f, remaining) : mouth(f)
+      matrix.makeScale(scale, scale, scale).setPosition(position)
       food.setMatrixAt(food.count++, matrix)
     }
     food.visible = food.count > 0
@@ -291,8 +299,12 @@ export function makeFish(scene, system, ground) {
       const { mesh } = f
       mesh.position.set(f.x, f.y, f.z)
       faceRotation(f, mesh.rotation)
-      mesh.material.uniforms.phase.value = f.phase
-      mesh.material.uniforms.turn.value = f.turn
+      if (f.neon) {
+        f.neon.update(f, dt)
+      } else {
+        mesh.material.uniforms.phase.value = f.phase
+        mesh.material.uniforms.turn.value = f.turn
+      }
       if (dt > 0) surfaceWake(f, time.value)
     }
     showPellets()
