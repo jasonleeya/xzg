@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import {
   Bone,
+  BoxGeometry,
+  Mesh,
   BufferAttribute,
   BufferGeometry,
   Matrix4,
@@ -39,21 +41,18 @@ test('霓虹灯鱼 GLB 保持轻量并符合导入规范', () => {
 
 // Node 中跳过图片解码（材质以基础材质替身）。模型、蒙皮和形态键都由
 // 与游戏相同的加载器读取。
-const loader = new GLTFLoader().register(() => ({
+const loader = new GLTFLoader().register((parser) => ({
   name: 'TestMaterials',
-  loadMaterial: async (i) => new MeshBasicMaterial({ name: gltf.materials[i].name }),
+  loadMaterial: async (i) => new MeshBasicMaterial({ name: parser.json.materials[i].name }),
 }))
-const { scene: neonTemplate } = await loader.parseAsync(
-  bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length),
-  '',
-)
 
 test('无骨骼无动画的模型走顶点波动兜底，导入即可实例化', () => {
+  const plain = new Mesh(new BoxGeometry(1, 0.2, 0.1), new MeshBasicMaterial())
   const model = createBoundFish(
     {
-      scene: neonTemplate,
+      scene: plain,
       animations: [],
-      measurement: measureFish(neonTemplate),
+      measurement: measureFish(plain),
       variants: [],
     },
     'neon',
@@ -97,10 +96,7 @@ function buildRigFish({ mouthMarker = false, mouthMorph = false } = {}) {
   )
   const mesh = new SkinnedMesh(geometry, new MeshStandardMaterial())
   if (mouthMorph) {
-    const target = new BufferAttribute(
-      new Float32Array([-0.9, -0.05, 0, 0.9, -0.05, 0, 0, -0.05, 0]),
-      3,
-    )
+    const target = new BufferAttribute(new Float32Array([-0.9, -0.05, 0, 0.9, -0.05, 0, 0, -0.05, 0]), 3)
     target.name = 'MouthOpen'
     geometry.morphAttributes.position = [target]
     mesh.updateMorphTargets()
@@ -207,9 +203,7 @@ test('追食时张嘴，吞入后闭嘴，暂停时保持姿态', () => {
   assert(openedBeforeBite)
   assert.equal(f.bites, 1)
   assert.equal(skin.morphTargetInfluences[skin.morphTargetDictionary.MouthOpen], 1)
-  assert(
-    swallowedPosition(f, f.swallow / SWALLOW_TIME, model.mouthAnchor).distanceTo(pellet) < 1e-6,
-  )
+  assert(swallowedPosition(f, f.swallow / SWALLOW_TIME, model.mouthAnchor).distanceTo(pellet) < 1e-6)
   assert(swallowedPosition(f, 0, model.mouthAnchor).distanceTo(mouth(f)) < 0.01)
   const open = skin.morphTargetInfluences[skin.morphTargetDictionary.MouthOpen]
   update(0)
@@ -238,4 +232,115 @@ test('Mouth 标记把进食判定校准到模型嘴尖', () => {
   assert(Math.abs(world.y + 0.0025) < 1e-6, '嘴尖 y 应对齐判定线：' + world.y)
   assert.equal(model.mouthAnchor.x, 0.467)
   model.dispose()
+})
+
+// 用正式 GLB 验证动作，避免只检查骨骼名或模拟模型。
+for (const species of ['koi', 'neon']) {
+  test(species + ' 加速摆尾、转身弯曲、鱼鳍划水，进食时提前张嘴', async () => {
+    const data =
+      species === 'neon' ? bytes : await readFile(new URL('../assets/fish/koi.glb', import.meta.url))
+    const { scene, animations } = await loader.parseAsync(
+      data.buffer.slice(data.byteOffset, data.byteOffset + data.length),
+      '',
+    )
+    const size = species === 'koi' ? 0.495 : 0.2
+    const model = createBoundFish(
+      { scene, animations, measurement: measureFish(scene), variants: [] },
+      species,
+      size,
+    )
+    const f = createSwimmer({
+      x: -0.75,
+      y: 1.35,
+      z: 0,
+      yaw: 0,
+      size,
+      pace: 0.28,
+      small: species === 'neon',
+    })
+    f.nextChoice = 10
+    f.mesh = model.mesh
+    const { spine, skinned } = detectSpineRig(model.mesh)
+    const jaws = skinned.filter((m) => m.morphTargetDictionary?.MouthOpen !== undefined)
+    const fin = skinned.find((m) => m.morphTargetDictionary?.Fin_3_A !== undefined)
+    assert(jaws.length > 1 && fin)
+    const dt = 1 / 60
+    const stroke = () => {
+      const { Fin_3_A: a, Fin_3_B: b } = fin.morphTargetDictionary
+      return Math.hypot(fin.morphTargetInfluences[a], fin.morphTargetInfluences[b])
+    }
+    function sample(speed, turn) {
+      const fish = { ...f, speed: speed * f.cruise, turn }
+      let max = 0,
+        sum = 0
+      for (let i = 0; i < 180; i++) {
+        model.update(fish, dt)
+        if (i < 60) continue
+        max = Math.max(max, Math.abs(spine[4].rotation.z))
+        sum += spine.reduce((v, b) => v + b.rotation.z, 0)
+      }
+      return { max, mean: sum / 120, stroke: stroke() }
+    }
+    const { Fin_3_A: beat } = fin.morphTargetDictionary
+    let beats = 0
+    for (let i = 0; i < 360; i++) {
+      const before = fin.morphTargetInfluences[beat]
+      model.update(f, dt)
+      if (before <= 0 && fin.morphTargetInfluences[beat] > 0) beats++
+    }
+    assert(beats >= (f.small ? 9 : 7), '六秒巡航的胸鳍划水次数')
+    assert(stroke() > 1.35)
+    const slow = sample(0.45, 0),
+      fast = sample(2.5, 0)
+    assert(fast.max > slow.max * 1.6)
+    assert(fast.stroke > slow.stroke * 1.3)
+    assert(sample(1, 3).mean > 0.65)
+    assert(sample(1, -3).mean < -0.65)
+    const feeding = createFeeding(),
+      tank = { floor: () => 0.15, plants: () => 0 },
+      group = [f]
+    const [pellet] = ration('floating', 0, 0, () => 0.5)
+    Object.assign(pellet, { x: 0, z: 0, y: 1.688 })
+    feeding.add([pellet])
+    let early = false
+    const gape = () => jaws.map((m) => m.morphTargetInfluences[m.morphTargetDictionary.MouthOpen])
+    for (let i = 0; i < 240 && !f.bites; i++) {
+      feeding.update(group, dt, tank)
+      stepSchool(group, dt, tank)
+      model.update(f, dt)
+      if (f.meal && gape().every((x) => x > 0.5)) early = true
+    }
+    assert(early && f.bites === 1)
+    assert(gape().every((x) => x === 1))
+    const still = [...gape(), stroke(), spine[4].rotation.z]
+    model.update(f, 0)
+    assert.deepEqual([...gape(), stroke(), spine[4].rotation.z], still)
+    for (let i = 0; i < 70; i++) {
+      feeding.update(group, dt, tank)
+      model.update(f, dt)
+    }
+    assert(gape().every((x) => x === 0))
+    model.dispose()
+  })
+}
+
+test('俯仰先加速后减速，转动围绕眼后，暂停保留角速度', () => {
+  const f = createSwimmer({ x: 0, y: 0.8, z: 0, yaw: 0, size: 0.46, pace: 0.28 })
+  const tank = { floor: () => 0.15, plants: () => 0 },
+    group = [f]
+  f.level = 1.48
+  f.nextChoice = 10
+  const dt = 1 / 60,
+    rates = []
+  for (let i = 0; i < 65; i++) {
+    const headY = f.y + 0.29 * f.size * Math.sin(f.pitch)
+    stepSchool(group, dt, tank)
+    const displacement = f.y + 0.29 * f.size * Math.sin(f.pitch) - headY
+    assert(Math.abs(displacement - dt * f.speed * Math.sin(f.pitch)) < 1e-6)
+    rates.push(f.pitchVelocity)
+  }
+  assert(rates[0] > 0 && rates[0] < rates[12] * 0.3)
+  assert(rates[60] < rates[12] * 0.2 && f.pitch > 0.4)
+  stepSchool(group, 0, tank)
+  assert.equal(f.pitchVelocity, rates.at(-1))
 })

@@ -40,7 +40,7 @@ await withSite(async ({ url, newPage }) => {
       g.font = weight + ' ' + size + 'px "Microsoft YaHei",sans-serif'
       g.fillText(label, x, y)
     }
-    text(35, 57, '溪境    /    水体光学对照', 32, '#e1f8ee', 600)
+    text(35, 57, '心之缸    /    水体光学对照', 32, '#e1f8ee', 600)
     text(1400, 54, '固定鱼群与水草姿态，仅切换折射与菲涅尔反射', 25, '#b3cfc5')
     const pos = [158, 910, 1280],
       widths = [736, 354, 736]

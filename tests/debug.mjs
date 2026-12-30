@@ -26,6 +26,11 @@ await withSite(async ({ url, newPage }) => {
   await page.keyboard.press('F2')
   await page.waitForSelector('#debugPanel', { timeout: 3000 })
   assert(await page.isVisible('#debugOverview'))
+  for (const selector of ['nav', '.dock', '#debugPanel']) {
+    const filter = await page.locator(selector).evaluate((el) => getComputedStyle(el).backdropFilter)
+    assert.match(filter, /^blur\(/)
+    assert.doesNotMatch(filter, /url\(/)
+  }
   assert.match(await page.textContent('#debugHeap'), /^\d+\.\d \/ \d+ MiB$/)
   assert.equal(await page.textContent('#debugFishCount'), '19')
   assert(Number(await page.textContent('#debugDrawCalls')) > 0)

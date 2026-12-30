@@ -1,4 +1,4 @@
-/* 操作提示固定在工具栏上方。投喂统计单独排在顶部，避免与按键或通知重叠。 */
+/* 操作提示固定在工具栏下方。投喂统计单独排在顶部，避免与按键或通知重叠。 */
 #guide,
 #mealStatus {
   position: fixed;
@@ -11,25 +11,22 @@
   line-height: 1.5;
   pointer-events: none;
   text-align: center;
-  background: rgba(238, 248, 243, 0.42);
-  border: 1px solid #16352c26;
-  box-shadow:
-    0 4px 18px #071a1926,
-    inset 0 1px 0 #ffffff2b;
-  backdrop-filter: blur(16px) saturate(1.25);
   transition:
     transform 0.45s cubic-bezier(0.4, 0, 0.2, 1),
     opacity 0.45s cubic-bezier(0.4, 0, 0.2, 1);
   border-radius: 23px;
-  padding: 8px 16px;
+  padding: 0;
   font-variant-numeric: tabular-nums;
 }
 #guide {
-  bottom: calc(max(30px, env(safe-area-inset-bottom)) + 67px);
+  bottom: var(--bottom);
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 20px;
+  text-shadow:
+    0 1px 5px #000,
+    0 0 16px #0007;
 }
 #guide span {
   display: flex;
@@ -39,7 +36,7 @@
 #guide .context {
   color: var(--accent);
   padding-right: 16px;
-  border-right: 1px solid #16352c33;
+  border-right: 1px solid var(--line);
   white-space: nowrap;
 }
 #guide kbd {
@@ -48,11 +45,11 @@
     'Microsoft YaHei',
     sans-serif;
   min-width: 21px;
-  border: 1px solid #16352c40;
-  border-bottom-width: 2px;
+  border: 1px solid #ffffff4a;
+  height: 20px;
   border-radius: 5px;
   padding: 0 5px;
-  background: #16352c10;
+  background: #0c181f6b;
   white-space: nowrap;
 }
 #guide kbd[data-mouse] {
@@ -105,8 +102,8 @@ body:not(.editing):has(#note.on) #guide {
   #guide {
     font-size: 12px;
     gap: 12px;
-    padding: 7px 11px;
-    bottom: calc(max(17px, env(safe-area-inset-bottom)) + 59px);
+    padding: 0;
+    bottom: var(--bottom);
   }
   #guide span {
     gap: 4px;

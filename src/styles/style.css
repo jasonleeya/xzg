@@ -1,27 +1,15 @@
 * {
   box-sizing: border-box;
 }
-:root {
-  /* 白玻璃：浅底深字，强调色用深绿保证对比 */
-  --ink: #16352c;
-  --panel: rgba(238, 248, 243, 0.4);
-  --accent: #22684d;
-  --pad: clamp(18px, 2.8vw, 46px);
-  color-scheme: dark;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --panel: rgba(236, 246, 241, 0.32);
-    --ink: #f1faf7;
-  }
-}
 body {
   margin: 0;
   overflow: hidden;
   user-select: none;
   color: var(--ink);
   font:
-    14px/1.45 'Segoe UI',
+    14px/1.45 -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
     'Microsoft YaHei',
     'PingFang SC',
     sans-serif;
@@ -33,7 +21,6 @@ canvas,
   position: fixed;
   inset: 0;
   width: 100%;
-  height: 100%;
   height: 100dvh;
 }
 canvas {
@@ -45,13 +32,6 @@ canvas:active {
 }
 .shade {
   pointer-events: none;
-  background: linear-gradient(
-    to bottom,
-    rgba(8, 18, 19, 0.44),
-    transparent 18%,
-    transparent 77%,
-    rgba(9, 16, 16, 0.52)
-  );
 }
 header,
 footer {
@@ -75,7 +55,7 @@ header {
   top: max(24px, env(safe-area-inset-top));
 }
 footer {
-  bottom: max(30px, env(safe-area-inset-bottom));
+  bottom: calc(var(--bottom) + 34px);
   justify-content: center;
 }
 .logo,
@@ -88,31 +68,11 @@ label {
   display: flex;
   align-items: center;
 }
-.logo {
-  gap: 12px;
-  filter: drop-shadow(0 2px 7px #0e191a66);
-}
-.logo span {
-  letter-spacing: 0.15em;
-  font-weight: 600;
-  font-size: 22px;
-}
-.logo small {
-  font-size: 11px;
-  letter-spacing: 0.24em;
-  font-weight: 600;
-  border-left: 1px solid #ffffff70;
-  padding-left: 14px;
-}
 svg {
   width: 21px;
   height: 21px;
   flex: none;
   fill: currentColor;
-}
-.logo svg {
-  width: 37px;
-  height: 37px;
 }
 button {
   justify-content: center;
@@ -125,14 +85,14 @@ button {
   color: inherit;
   background: none;
   padding: 0;
-  border-radius: 50px;
+  border-radius: 11px;
   transition:
     background 0.2s,
     transform 0.2s,
     color 0.2s;
 }
 button:hover {
-  background: #16352c12;
+  background: var(--hover);
 }
 button:active {
   transform: scale(0.96);
@@ -147,66 +107,6 @@ nav,
   gap: 10px;
   pointer-events: auto;
 }
-nav button,
-.views,
-#feed,
-#show,
-aside,
-#note,
-#infoCard,
-#lifePanel {
-  background: var(--panel);
-  backdrop-filter: blur(22px) saturate(1.4);
-  border: 1px solid #ffffff30;
-  /* inset 高光模拟玻璃上缘的反光 */
-  box-shadow:
-    0 4px 22px #0d201f24,
-    inset 0 1px 0 #ffffff2b;
-}
-nav button,
-#show {
-  width: 43px;
-  height: 43px;
-}
-nav button:hover,
-#show:hover {
-  background: #ffffff66;
-}
-nav button[aria-expanded='true'],
-nav button[aria-pressed='true'] {
-  background: var(--ink);
-  color: #f2fbf7;
-}
-.views {
-  border-radius: 40px;
-  padding: 5px;
-  gap: 2px;
-}
-.views button,
-#feed {
-  padding: 0 20px;
-  height: 42px;
-}
-.views button[aria-pressed='true'] {
-  background: var(--accent);
-  color: #eafff2;
-  font-weight: 600;
-}
-#feed {
-  height: 54px;
-  background: var(--accent);
-  color: #eafff2;
-  font-weight: 600;
-  min-width: 109px;
-}
-#feed:hover {
-  background: #3a8f6b;
-}
-#feed[aria-pressed='true'] {
-  background: #163b32;
-  color: #cfeee0;
-  border-color: #a2e8c4;
-}
 #scene.feed-aim {
   cursor: none;
 }
@@ -214,7 +114,7 @@ aside {
   position: fixed;
   top: 80px;
   right: var(--pad);
-  width: min(300px, 92vw);
+  width: min(316px, 92vw);
   padding: 16px 19px;
   border-radius: 20px;
   z-index: 1;
@@ -227,7 +127,7 @@ strong {
   font-size: 16px;
 }
 aside p {
-  color: #52685e;
+  color: var(--muted);
   font-size: 13px;
   margin: 13px 0 17px;
   line-height: 1.75;
@@ -241,7 +141,7 @@ output {
 aside button {
   padding: 6px 10px;
   font-size: 13px;
-  background: #16352c12;
+  background: var(--tile);
 }
 #close {
   padding: 6px;
@@ -259,34 +159,10 @@ input[type='range'] {
   width: 100%;
   margin: 4px 0;
 }
-input[role='switch'] {
-  appearance: none;
-  width: 38px;
-  height: 22px;
-  border-radius: 20px;
-  margin: 0;
-  background: #a9bfb6;
-  padding: 3px;
-}
-input[role='switch']:before {
-  content: '';
-  display: block;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--ink);
-}
-input:checked {
-  background: var(--accent);
-}
-input:checked:before {
-  transform: translateX(16px);
-  background: #ffffff;
-}
 #note {
   position: fixed;
   left: 50%;
-  bottom: 104px;
+  bottom: 136px;
   transform: translateX(-50%);
   opacity: 0;
   transition: opacity 0.24s;
@@ -331,7 +207,7 @@ input:checked:before {
   transform: translateY(calc(-100% - 26px));
 }
 .clean footer {
-  transform: translateY(calc(100% + 32px));
+  transform: translateY(calc(100% + 90px));
 }
 .clean aside {
   transform: translateX(calc(100% + var(--pad)));
@@ -349,7 +225,7 @@ input:checked:before {
   padding: 10px 12px;
   border-radius: 18px;
   scrollbar-width: thin;
-  scrollbar-color: #9db3a9 transparent;
+  scrollbar-color: #7a9792 transparent;
 }
 #lifeRows {
   display: grid;
@@ -364,7 +240,7 @@ input:checked:before {
 }
 #lifeRows button[aria-pressed='true'] {
   background: var(--accent);
-  color: #eafff2;
+  color: var(--deep);
   font-weight: 600;
 }
 #lifeRows output {
@@ -407,7 +283,7 @@ input:checked:before {
   justify-content: space-between;
   gap: 18px;
   font-size: 12.5px;
-  color: #52685e;
+  color: var(--muted);
   padding: 2px 0;
 }
 #infoCard .kv b {
@@ -422,7 +298,7 @@ input:checked:before {
   padding: 2px 10px;
   border-radius: 20px;
   background: var(--accent);
-  color: #eafff2;
+  color: var(--deep);
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
@@ -459,51 +335,8 @@ input:checked:before {
   pointer-events: none;
 }
 @media (max-width: 640px), (max-height: 500px) {
-  .logo small,
-  .views svg {
-    display: none;
-  }
-  .logo {
-    gap: 7px;
-  }
-  .logo span {
-    font-size: 19px;
-  }
-  .logo svg {
-    width: 31px;
-    height: 31px;
-  }
-  nav,
-  .dock {
-    gap: 7px;
-  }
-  nav button {
-    width: 38px;
-    height: 38px;
-  }
   header {
     top: max(15px, env(safe-area-inset-top));
-  }
-  footer {
-    bottom: max(17px, env(safe-area-inset-bottom));
-  }
-  .views {
-    gap: 0;
-    padding: 4px;
-  }
-  .views button,
-  #feed {
-    font-size: 13px;
-    padding: 0 clamp(7px, 3vw, 16px);
-    height: 38px;
-  }
-  #feed {
-    height: 48px;
-    min-width: 0;
-    gap: 5px;
-  }
-  #feed svg {
-    width: 18px;
   }
   aside {
     top: 62px;

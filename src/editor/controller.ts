@@ -169,7 +169,7 @@ export function createEditor({ history, canvas, camera, pickSurface, notify, onP
     const blob = new Blob([serialize(history.state)], { type: 'application/json' })
     const link = document.createElement('a')
     link.href = URL.createObjectURL(blob)
-    link.download = '溪境造景.json'
+    link.download = '心之缸造景.json'
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 1500)
   }

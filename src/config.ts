@@ -16,7 +16,7 @@ export const feed = Object.freeze({
   // 沉速百分比：100 为原始下沉速度，调低让粮沉得更慢。
   sinkSpeed: 45,
   // 鱼粮颗粒半径。0.0118 单位 ≈ 3 mm，和真实颗粒饲料一致。
-  pelletRadius: 0.0118,
+  pelletRadius: 0.008,
   // 上浮时长区间 [最短, 最长]。混合料四浮一沉，纯上浮粮全部漂浮。
   floatSeconds: Object.freeze({
     mixed: [40, 80],

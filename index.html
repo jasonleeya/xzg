@@ -3,17 +3,39 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-    <title>溪境 · 养鱼模拟器</title>
+    <meta name="application-name" content="心之缸" />
+    <title>心之缸 · 养鱼模拟器</title>
     <link rel="icon" href="./assets/fish.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="./src/styles/style.css" />
     <link rel="stylesheet" href="./src/styles/hints.css" />
     <link rel="stylesheet" href="./src/styles/editor.css" />
+    <link rel="stylesheet" href="./src/styles/glass.css" />
   </head>
   <body>
     <canvas id="scene" aria-label="可旋转的三维水草缸，拖动旋转，滚轮缩放，点击水面制造涟漪"></canvas>
     <div class="shade"></div>
     <header>
-      <div class="logo">@fish-simple@<span>溪境</span><small>AQUARIUM</small></div>
+      <div class="logo">
+        <svg viewBox="0 0 54 54" aria-hidden="true">
+          <path
+            fill="#9df3da"
+            d="M10 11C-2 25 4 47 25 50c9 1 18-3 23-11-7 6-15 8-24 6C7 41 3 24 10 11Z"
+          />
+          <path
+            fill="#fff9ed"
+            d="M12 35c8 0 13-4 16-11C33 12 42 8 49 11c3 8-6 18-18 19-8 1-12 3-16 8-1-2-2-3-3-3Z"
+          />
+          <path
+            fill="#fff9ed"
+            d="M18 34c-6 2-10-3-10-10 5 2 7 4 10 10Zm0 0c-1 6 3 9 9 9-1-5-4-8-9-9Zm15-16c-1-5-4-7-8-8 4 5 1 9 2 14Zm4 10c-1 5-5 7-10 7l4-6Z"
+          />
+          <path fill="#ffa575" d="M37 12c-4 2-7 6-8 9 3 3 7 3 10 0-1-4 3-6-2-9Zm-9 12-4 6 7-1 1-3Z" />
+          <circle cx="45" cy="15.5" r="1.5" fill="#163333" />
+          <circle cx="17" cy="13" r="2.3" fill="#fafffc" />
+          <circle cx="23" cy="5" r="1.4" fill="#9df3da" />
+        </svg>
+        <span>心之缸</span><small>AQUARIUM</small>
+      </div>
       <nav aria-label="场景操作">
         <button id="pause" title="暂停动画（空格）" aria-label="暂停动画">@pause@</button>
         <button id="settings" title="水体设置" aria-label="水体设置" aria-expanded="false">
@@ -27,7 +49,7 @@
     </header>
     <aside id="options" hidden>
       <div class="line">
-        <strong>水体设置</strong><button aria-label="关闭设置" id="close">@x@</button>
+        <strong>@waves@水体设置</strong><button aria-label="关闭设置" id="close">@x@</button>
       </div>
       <label>折射与菲涅尔反射<input type="checkbox" checked id="optics" role="switch" /></label>
       <label for="tint">水体染色<output id="tintValue" for="tint">0%</output></label>
@@ -40,13 +62,13 @@
         <option value="floating">浮水颗粒</option>
         <option value="sinking">沉底颗粒</option>
       </select>
-      <p>暂停后切换光学效果，可以对比同一条鱼在缸角两侧的成像。</p>
+      <p>暂停后切换折射，可对比鱼儿在缸角两侧的成像。</p>
       <div class="line">
         <button id="reset">恢复默认</button><button id="hide">@eye-slash@ 隐藏界面</button>
       </div>
     </aside>
     <footer>
-      <div class="dock">
+      <div class="dock" role="group" aria-label="视角与操作">
         <div class="views" role="group" aria-label="观察视角">
           <button data-view="0" aria-pressed="true" title="恢复全景（1）">@cube@全景</button>
           <button data-view="1" aria-pressed="false" title="正面（2）">@rectangle@正面</button>
@@ -67,7 +89,7 @@
     </footer>
     <section id="studio" hidden aria-label="造景工作台">
       <div class="studio-title">
-        <h1>造景工作台</h1>
+        <h1>@plant@造景工作台</h1>
         <div class="history">
           <button id="undo" title="撤销（Ctrl+Z）" aria-label="撤销">@arrow-u-down-left@</button>
           <button id="redo" title="重做（Ctrl+Y）" aria-label="重做">@arrow-u-down-right@</button>
@@ -214,7 +236,7 @@
     <div id="guide" aria-label="操作提示" hidden></div>
     <aside id="lifePanel" hidden aria-label="生物列表">
       <div class="line">
-        <strong>生物</strong><button aria-label="关闭生物列表" id="lifeClose">@x@</button>
+        <strong>@fish@生物列表</strong><button aria-label="关闭生物列表" id="lifeClose">@x@</button>
       </div>
       <div id="lifeRows"></div>
     </aside>

@@ -145,8 +145,9 @@ export function createControls({
   function startFeedHold(e) {
     stopFeedHold()
     if (!feeder.active || !originOverOpening) return
-    // 按下即播放一次倾瓶动画；长按期间不重播，手保持收势直至松开。
-    feeder.pourAnim()
+    // 按下即倾瓶并停在中段（瓶口朝下）：是单击还是长按由松开时机决定，
+    // 期间瓶嘴保持倒粮姿态，松开才播放抬起，避免先完整倾倒一回再倾一次。
+    feeder.hold(true)
     feedHold = { pointerId: e.pointerId, latest: e, triggered: false, delay: 0, timer: 0 }
     feedHold.delay = window.setTimeout(() => {
       // 移动投喂点不取消长按：指针出缸口由 pourOnce 的命中检查兜底停投。
@@ -158,8 +159,8 @@ export function createControls({
           stopFeedHold()
           return false
         }
-        // 连续投喂不重播动画，保持按下时的那次倾瓶。
-        const success = feeder.pour(point, false)
+        // 连续投喂不动动画，瓶嘴一直保持按下的倾倒姿态。
+        const success = feeder.pour(point)
         if (success && isPaused()) unpause()
         if (!success) {
           stopFeedHold()
@@ -169,8 +170,6 @@ export function createControls({
       }
       if (!pourOnce()) return
       feedHold.triggered = true
-      // 进入连续投喂：瓶口摆到朝下的倒粮姿态并保持。
-      feeder.hold(true)
       notify('连续投喂中，松开停止')
       feedHold.timer = window.setInterval(pourOnce, POUR_INTERVAL)
     }, HOLD_DELAY)
@@ -242,8 +241,8 @@ export function createControls({
       Math.hypot(e.clientX - origin[0], e.clientY - origin[1]) < 4
     const continuous = stopFeedHold()
     if (feeder.active && click && !continuous) {
-      // 点击只补撒一份：倾瓶动画在按下时已播过，不重播。
-      if (originOverOpening && feeder.pour(e, false) && isPaused()) unpause()
+      // 点击只补撒一份：瓶嘴随松开抬起，颗粒在抬起前撒出。
+      if (originOverOpening && feeder.pour(e) && isPaused()) unpause()
     } else if (!editor.sculpt && click && !isPaused()) {
       const ray = new THREE.Raycaster()
       ray.setFromCamera(

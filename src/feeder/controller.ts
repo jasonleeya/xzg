@@ -109,19 +109,14 @@ export async function createFeeder({ canvas, camera, room, fish, redraw, notify 
     const flick = Math.sin(Math.PI * shake) * 0.19
     bottle.rotation.set(-Math.min(0.55, tilt), az, flick, 'YXZ')
   }
-  // 按下即开始倾瓶动画；连续投喂期间不重播。
-  function pourAnim() {
-    shake = 1
-    redraw()
-  }
-  // 长按姿态：重播动画前半段到瓶口朝下（flick 峰值）并停住；
+  // 倾瓶姿态只由 hold 管理：按下时动画停在中段（瓶口朝下），
   // 松开后 shake 从中段继续衰减，走完后半段把瓶口抬起。
   function hold(on) {
     pourHold = on
     if (on) shake = 1
     redraw()
   }
-  function pour(event, animate = true) {
+  function pour(event) {
     const point = hit(event)
     if (!point) return false
     const batch = ration(kind.value, point.x, point.z, Math.random, fish.portion())
@@ -131,7 +126,6 @@ export async function createFeeder({ canvas, camera, room, fish, redraw, notify 
     }
     positionBottle(point)
     airborne.push(...release(batch, bottle.position))
-    if (animate) shake = 1
     redraw()
     return true
   }
@@ -167,7 +161,6 @@ export async function createFeeder({ canvas, camera, room, fish, redraw, notify 
     setActive,
     track,
     pour,
-    pourAnim,
     ...(import.meta.env?.DEV && {
       clearDrops() {
         airborne.length = 0

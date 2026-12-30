@@ -5,7 +5,7 @@
   fill: currentColor;
 }
 #debugPanel {
-  --top: calc(max(24px, env(safe-area-inset-top)) + 56px);
+  --top: calc(max(24px, env(safe-area-inset-top)) + 62px);
   top: var(--top);
   width: min(348px, 100vw - 2 * var(--pad));
   max-height: calc(100dvh - var(--top) - max(12px, env(safe-area-inset-bottom)));
@@ -14,7 +14,7 @@
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: #9db3a9 transparent;
+  scrollbar-color: #7a9792 transparent;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
@@ -23,7 +23,7 @@
   min-height: 30px;
 }
 #debugPanel button:enabled:hover {
-  background: #ffffff70;
+  background: var(--hover);
 }
 #debugPanel #debugClose {
   font:
@@ -46,13 +46,13 @@
   margin: 10px 0;
 }
 #debugPanel .debug-tabs button {
-  border: 1px solid #16352c26;
+  border: 1px solid var(--line);
   border-radius: 9px;
-  background: #ffffff59;
+  background: var(--tile);
 }
 #debugPanel .debug-tabs button[aria-selected='true'] {
   background: var(--accent);
-  color: #eafff2;
+  color: var(--deep);
   font-weight: 600;
 }
 #debugPanel .overview-readings b {
@@ -62,13 +62,13 @@
   display: grid;
   gap: 7px;
   margin-top: 12px;
-  color: #52685e;
+  color: var(--muted);
 }
 #debugPanel .debug-details div {
   display: flex;
   justify-content: space-between;
   gap: 10px;
-  border-bottom: 1px solid #16352c1a;
+  border-bottom: 1px solid var(--line);
   padding-bottom: 5px;
 }
 #debugPanel .debug-details b {
@@ -79,7 +79,7 @@
   margin: 11px 0 0;
   font-size: 11px;
   line-height: 1.5;
-  color: #52685e;
+  color: var(--muted);
 }
 #debugPanel .scope {
   margin: 10px 0;
@@ -87,10 +87,10 @@
 }
 #debugPanel .readings {
   grid-template-columns: repeat(3, 1fr);
-  background: #ffffff59;
+  background: var(--tile);
   border-radius: 12px;
   text-align: center;
-  color: #3c5349;
+  color: var(--muted);
   font-size: 12px;
   padding: 10px 0;
 }
@@ -122,17 +122,17 @@
 }
 #debugFeeding > label span {
   width: 1em;
-  color: #52685e;
+  color: var(--muted);
 }
 #debugPanel input[type='number'] {
   font: inherit;
   margin-left: auto;
-  border: 1px solid #16352c26;
+  border: 1px solid var(--line);
   border-radius: 8px;
   height: 30px;
   width: 76px;
   cursor: text;
-  background: #ffffff7a;
+  background: var(--tile);
   color: var(--ink);
   text-align: right;
   padding: 0 5px;
@@ -155,15 +155,15 @@
 }
 #debugPanel #debugEmpty {
   background-color: var(--accent);
-  color: #eafff2;
+  color: var(--deep);
   font-weight: 600;
 }
 #debugPanel #debugEmpty:enabled:hover {
-  background-color: #3a8f6b;
+  background-color: #b1f3da;
 }
 #debugPanel .settings-heading,
 #debugPanel .panel-bottom {
-  border-top: 1px solid #16352c20;
+  border-top: 1px solid var(--line);
   padding-top: 10px;
 }
 #debugPanel .settings-heading strong {
@@ -172,14 +172,14 @@
 #debugPanel .panel-bottom {
   margin-top: 12px;
   font-size: 12px;
-  color: #3c5349;
+  color: var(--muted);
 }
 #debugPanel #debugClearFood {
-  color: #b06a3a;
+  color: var(--peach);
 }
 @media (max-width: 640px), (max-height: 500px) {
   #debugPanel {
-    --top: calc(max(15px, env(safe-area-inset-top)) + 47px);
+    --top: calc(max(15px, env(safe-area-inset-top)) + 54px);
     padding: 10px 12px 12px;
   }
 }

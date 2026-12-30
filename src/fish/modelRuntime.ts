@@ -4,6 +4,7 @@ import { speciesById } from './fishSpecies.ts'
 import { createSpineDriver, detectSpineRig, lightNeonMaterial } from './fishRig.ts'
 import { bend } from '../water/optics.ts'
 import type { Fish } from './fish.ts'
+import { createSwimMotion } from './swimMotion.ts'
 
 // 水下折射需要的四个共享 uniform。鱼模型的标准 PBR 材质通过
 // onBeforeCompile 注入同一段顶点位移，保证与程序鱼共用一条折射公式。
@@ -38,7 +39,7 @@ export interface FishTemplate {
 // 几何数据和模板由所有个体共享，永不释放。
 export interface BoundFish {
   mesh: THREE.Group
-  // 为 true 时鱼由骨骼脊柱链程序驱动，吞咽动画沿 mouthAnchor 插值。
+  // 骨骼驱动和带嘴部控制的游泳片段都沿 mouthAnchor 插值吞咽。
   hasSpineRig: boolean
   // 嘴尖在鱼体局部的归一化坐标（乘 fish.size 后为世界距离）。
   mouthAnchor: { x: number; y: number }
@@ -52,9 +53,20 @@ export function applyFishRefraction(
   material: THREE.Material,
   { pane, planeOffset, optics, dry }: RefractionUniforms,
   wave?: WaveUniforms,
+  correctKoiColor = false,
 ) {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { pane, planeOffset, optics, dry }, wave ?? {})
+    // 水面直接合成离屏纹理的 RGB。锦鲤在写入纹理前转为显示色，排水时由屏幕输出处理。
+    if (correctKoiColor) {
+      shader.fragmentShader =
+        'uniform bool dry;\n' +
+        shader.fragmentShader.replace(
+          '#include <colorspace_fragment>',
+          `if (!dry) gl_FragColor = sRGBTransferOETF(gl_FragColor);
+           #include <colorspace_fragment>`,
+        )
+    }
     shader.vertexShader =
       (wave ? 'uniform float uPhase,uTurn,uAmp,uHeadX,uInvLen;\n' : '') +
       bend +
@@ -73,7 +85,8 @@ export function applyFishRefraction(
       )
   }
   // 波动与非波动材质的注入源码相同，靠显式缓存键区分，避免程序共享错误。
-  material.customProgramCacheKey = () => 'fish-refraction' + (wave ? '-wave' : '')
+  material.customProgramCacheKey = () =>
+    'fish-refraction' + (wave ? '-wave' : '') + (correctKoiColor ? '-koi' : '')
 }
 
 // 只在读取 GLB 时计算一次尺寸。保留原始根节点的变换和动画轨道。
@@ -142,7 +155,11 @@ export function createBoundFish(
     const map = variant?.textures.get(material.name)
     if (map) (material as THREE.MeshStandardMaterial).map = map
     if (speciesId === 'neon') lightNeonMaterial(material)
-    if (shared) applyFishRefraction(material, shared, wave)
+    if (shared) {
+      const correctKoiColor =
+        speciesId === 'koi' && (material.name === 'Body' || material.name === 'Fins')
+      applyFishRefraction(material, shared, wave, correctKoiColor)
+    }
     materials.set(original, material)
     return material
   }
@@ -163,15 +180,14 @@ export function createBoundFish(
     animations.find((clip) => /swim|游/i.test(clip.name)) ??
     animations.find((clip) => clip !== bite && /idle|loop/i.test(clip.name))
   const mixer = swim || bite ? new THREE.AnimationMixer(model) : null
-  if (swim) {
-    const action = mixer.clipAction(swim).play()
-    action.time = ((ordinal * 0.618034) % 1) * swim.duration
-  }
-  const biteAction = bite ? mixer.clipAction(bite).setLoop(THREE.LoopOnce, 1) : null
+  const action = swim ? mixer.clipAction(swim).play() : null
+  if (action) action.time = ((ordinal * 0.618034) % 1) * swim.duration
+  const motion = action && rig ? createSwimMotion(rig, action, speciesId) : null
+  const biteAction = bite && !motion?.hasJaw ? mixer.clipAction(bite).setLoop(THREE.LoopOnce, 1) : null
   let swallowing = false
   return {
     mesh: root,
-    hasSpineRig: mode === 'spine',
+    hasSpineRig: mode === 'spine' || !!motion?.hasJaw,
     mouthAnchor: mouthMarker || speciesId !== 'neon' ? { x: 0.467, y: -0.0025 } : { x: 0.44, y: -0.011 },
     update(fish, dt) {
       if (mode === 'spine') return updateRig(fish, dt)
@@ -183,7 +199,9 @@ export function createBoundFish(
       if (!mixer || dt <= 0) return
       if (fish.swallow > 0 && !swallowing) biteAction?.reset().play()
       swallowing = fish.swallow > 0
+      motion?.before(fish, dt)
       mixer.update(dt)
+      motion?.after(fish, dt)
     },
     dispose() {
       mixer?.stopAllAction()

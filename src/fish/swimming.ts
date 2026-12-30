@@ -20,6 +20,7 @@ export interface Swimmer {
   z: number
   yaw: number
   pitch: number
+  pitchVelocity: number
   speed: number
   turn: number
   phase: number
@@ -117,6 +118,7 @@ export function createSwimmer({
       rng: Math.floor(104729 * seed + 997) >>> 0,
       speed: cruise,
       pitch: 0,
+      pitchVelocity: 0,
       turn: 0,
       phase: seed,
       home: y,
@@ -186,9 +188,7 @@ function intention(fish: Swimmer, food: Pellet | null) {
   const pulse = 0.5 + 0.5 * sin(fish.clock * 2.34 + 0.77 * sin(fish.clock * 1.04))
   // 受惊时爆发速度不带脉冲谷底，保持全速逃窜。
   const panicking = (fish.panicFor ?? 0) > 0
-  let speed = panicking
-    ? fish.cruise * fish.dash
-    : fish.cruise * fish.dash * (0.64 + 0.59 * pulse)
+  let speed = panicking ? fish.cruise * fish.dash : fish.cruise * fish.dash * (0.64 + 0.59 * pulse)
   if (fish.small && !panicking) {
     // 霓虹灯鱼参考附近同伴的朝向和重心，保留自己的探索方向。
     let x = 0,
@@ -431,14 +431,21 @@ function steer(fish: Swimmer, habitat: HabitatMap, food: Pellet | null) {
 }
 
 // 沿鱼身取五个采样点，估计这一方向的最低安全高度。
-function clearance(fish: Swimmer, x: number, z: number, yaw: number, habitat: HabitatMap) {
+function clearance(
+  fish: Swimmer,
+  x: number,
+  z: number,
+  yaw: number,
+  habitat: HabitatMap,
+  lipHeight = 0,
+) {
   const dx = cos(yaw) * fish.size,
     dz = sin(yaw) * fish.size
   let level = 0
   for (const u of [-0.49, -0.24, 0, 0.24, 0.47]) {
     level = max(level, habitat.floor(x + u * dx, z + u * dz))
   }
-  return level + 0.31 * fish.size + 0.026
+  return level + max(0.31 * fish.size + 0.026, 0.004 - lipHeight)
 }
 // 在新鱼入缸、重新注水或导入布局后检查起点。若原处新增很高的石头，
 // 在附近找可容纳鱼身的位置。原有鱼只在受到新地形影响时重新选点。
@@ -505,11 +512,15 @@ function advance(fish: Swimmer, dt: number, habitat: HabitatMap) {
     1 - Math.exp(-dt * (fish.meal ? 18 : 8)),
   )
   fish.peck = blend(fish.peck ?? 0, fish.meal ? (fish.peckTarget ?? 0) : 0, 1 - Math.exp(-dt * 28))
-  // 追食时立即俯身或抬头，落底颗粒不必等到鱼游到附近才调整姿态。
-  // 下沉目标的高度变化连续而缓慢，给俯仰更长的响应时间可减少点头。
-  // 漂浮和落底目标仍保持快速俯身，确保嘴尖能及时接触颗粒。
-  const pitchRate = fish.meal ? (fish.meal.state === 'sinking' ? 8 : 12) : 4
-  fish.pitch = blend(fish.pitch, fish.desiredPitch, 1 - Math.exp(-dt * pitchRate))
+  // 临界阻尼的解析解。目标每 50ms 刷新，保留角速度让起步、反向和收尾都连续。
+  const previousPitch = fish.pitch
+  const rate = fish.meal ? (fish.meal.state === 'sinking' ? 8 : 10) : fish.small ? 6.3 : 4.9
+  const error = previousPitch - fish.desiredPitch
+  const velocity = fish.pitchVelocity ?? 0
+  const slope = velocity + rate * error
+  const decay = Math.exp(-rate * dt)
+  fish.pitch = fish.desiredPitch + (error + slope * dt) * decay
+  fish.pitchVelocity = (velocity - rate * slope * dt) * decay
   const speedRate = fish.meal
     ? fish.speed > fish.desiredSpeed
       ? 5.5
@@ -523,7 +534,10 @@ function advance(fish: Swimmer, dt: number, habitat: HabitatMap) {
   fish.yaw = wrap(fish.yaw + dt * fish.turn)
   const dx = cos(fish.yaw),
     dz = sin(fish.yaw)
-  let step = dt * fish.speed * cos(fish.pitch)
+  // 俯仰绕眼后方转动，平移补偿写入实际鱼心，让鱼唇、避障和画面保持同步。
+  const pivot = 0.29 * fish.size
+  const pivotY = pivot * (sin(previousPitch) - sin(fish.pitch))
+  let step = dt * fish.speed * cos(fish.pitch) + pivot * (cos(previousPitch) - cos(fish.pitch))
   if (fish.meal && fish.peck > 0.12) {
     // 啄食阶段给一个瞬时前突，避免鱼唇和颗粒都在移动时擦肩而过。
     // 前突仍经过下面的硬景净空检查，不会穿过石头。
@@ -536,13 +550,15 @@ function advance(fish: Swimmer, dt: number, habitat: HabitatMap) {
   const x = clamp(fish.x + dx * step, -xBound, xBound)
   const z = clamp(fish.z + dz * step, -zBound, zBound)
   // 近身保险只负责最后一小段，在陡壁前减速，限制每步可爬升的高度。
-  const low = clearance(fish, x, z, fish.yaw, habitat)
-  const top = H - 0.33 * fish.size
+  // 俯仰有惯性，最后几帧仍可能继续靠近砂面或水面。按当前嘴尖补足净空。
+  const lipHeight = 0.467 * fish.size * sin(fish.pitch)
+  const low = clearance(fish, x, z, fish.yaw, habitat, lipHeight)
+  const top = H - max(0.33 * fish.size, lipHeight + 0.004)
   if (low <= fish.y + dt * 0.32 && low <= top) {
     fish.x = x
     fish.z = z
   } else fish.speed *= Math.exp(-dt * 4)
-  fish.y = clamp(fish.y + dt * fish.speed * sin(fish.pitch), min(low, fish.y + dt * 0.32), top)
+  fish.y = clamp(fish.y + pivotY + dt * fish.speed * sin(fish.pitch), min(low, fish.y + dt * 0.32), top)
   const moved = hypot(fish.x - previousX, fish.z - previousZ)
   const expected = dt * max(fish.desiredSpeed ?? 0, fish.cruise * 0.5)
   fish.blockedFor =
