@@ -6,9 +6,7 @@ import type { Fish } from './fish/fish.ts'
 // 右上角的「生物」按钮（L 键）打开当前缸内每只生物的列表，点击某只
 // 后用投影标签高亮它，信息卡同步显示它的个体信息。再点一次取消。
 
-type Target =
-  | { kind: 'fish'; fish: Fish }
-  | { kind: 'shrimp'; mesh: THREE.Mesh; ordinal: number }
+type Target = { kind: 'fish'; fish: Fish } | { kind: 'shrimp'; mesh: THREE.Mesh; ordinal: number }
 
 function targetKey(target: Target) {
   return target.kind === 'fish'
@@ -194,7 +192,11 @@ export function createInspect({
       individuals.push({ key: targetKey({ kind: 'shrimp', mesh: shrimpList[i], ordinal: i }), ...label })
     }
     const signature =
-      individuals.length + ':' + individuals.map((row) => row.key).join(',') + ':' + (selected ? targetKey(selected) : '')
+      individuals.length +
+      ':' +
+      individuals.map((row) => row.key).join(',') +
+      ':' +
+      (selected ? targetKey(selected) : '')
     if (rowsBox.dataset.signature === signature) return
     rowsBox.dataset.signature = signature
     rowsBox.innerHTML = individuals

@@ -239,10 +239,11 @@ async function start() {
           mealStatus.hidden = !report
         }
       }
-      inspect.update()
       render(gl, camera, inner, system.shared)
       if (editor.sculpt) editor.refreshCursor()
     }
+    // 检视在暂停时也保持可用：拾取、标签与列表跟随每帧刷新。
+    inspect.update()
     requestAnimationFrame(tick)
   }
   canvas.addEventListener('webglcontextlost', (e) => {
