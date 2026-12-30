@@ -23,8 +23,10 @@ const orientation = new Quaternion()
 const point = new Vector3()
 
 // 嘴尖的世界坐标。局部 (0.467, -0.0025, sway) 乘体型后随鱼身旋转平移。
-export function mouth(fish: Swimmer) {
-  return new Vector3(0.467, -0.0025, sway(fish))
+// 复用的嘴尖坐标。所有调用方都在下一次调用前读完，不持有引用。
+const mouthPoint = new Vector3()
+export function mouth(fish: Swimmer, out: Vector3 = mouthPoint) {
+  return out.set(0.467, -0.0025, sway(fish))
     .multiplyScalar(fish.size)
     .applyEuler(faceRotation(fish, rotation))
     .add(fish)

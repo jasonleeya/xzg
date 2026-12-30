@@ -291,11 +291,12 @@ export function makeFish(
   function showPellets() {
     const { pellets } = feeding
     food.count = pellets.length
-    pellets.forEach((pellet, i) => {
+    for (let i = 0; i < pellets.length; i++) {
+      const pellet = pellets[i]
       const scale = pellet.state === 'floating' ? 1.08 : 1
       matrix.makeScale(scale, scale, scale).setPosition(pellet.x, pellet.y, pellet.z)
       food.setMatrixAt(i, matrix)
-    })
+    }
     // 碰唇后仍画出短暂的吞入口腔过程，低帧率下也能看见最后的接触。
     for (const fish of group) {
       if (!fish.swallow) continue

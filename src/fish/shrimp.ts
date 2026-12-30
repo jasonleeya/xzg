@@ -71,7 +71,8 @@ export function createShrimp(
     }
   }
   function update() {
-    group.forEach((mesh, i) => {
+    for (let i = 0; i < group.length; i++) {
+      const mesh = group[i]
       const t = time.value * (0.13 + 0.022 * (i % 4)) + i * 2.4
       const x = 0.009 + Math.sin(t) * (0.44 + 0.21 * (i % 5))
       const z = 0.528 + 0.123 * Math.sin(t * 1.83 + i * 0.51)
@@ -82,7 +83,7 @@ export function createShrimp(
       const back = ground(x - 0.05 * Math.cos(heading), z + 0.05 * Math.sin(heading))
       mesh.rotation.set(0, heading, Math.atan2(forward - back, 0.1), 'YXZ')
       mesh.position.set(x, ground(x, z) + 0.011 + 0.002 * Math.sin(13 * t), z)
-    })
+    }
   }
   return { setCount, update }
 }

@@ -50,6 +50,40 @@ async function loadVariants(id: string, scene: THREE.Object3D) {
 
 // 加载 assets/fish 下所有已知物种的 GLB。哪个物种缺失，游戏就回落到
 // 程序生成的占位外形；模板对象交给 modelRuntime 为每条鱼克隆实例。
+// GLTFLoader 用 ImageBitmap 解码贴图，three 会把解码结果一直挂在
+// texture.source.data 上。显式触发一次 GPU 上传后关闭位图，可释放
+// 数百 MB 的 CPU 侧解码副本；显存里的纹理不受影响。WebGL 上下文丢失
+// 时页面会整体刷新（main.ts），不存在需要重新上传的场景。
+export function releaseTemplateCpuCopies(
+  renderer: THREE.WebGLRenderer,
+  templates: Map<string, FishTemplate>,
+) {
+  const slots = [
+    'map',
+    'normalMap',
+    'roughnessMap',
+    'metalnessMap',
+    'emissiveMap',
+    'aoMap',
+    'alphaMap',
+  ] as const
+  for (const template of templates.values()) {
+    template.scene.traverse((part) => {
+      const mesh = part as THREE.Mesh
+      if (!mesh.isMesh) return
+      for (const material of [mesh.material].flat() as THREE.Material[]) {
+        for (const slot of slots) {
+          const texture = (material as unknown as Record<string, THREE.Texture | undefined>)[slot]
+          if (!texture) continue
+          renderer.initTexture(texture)
+          const bitmap = texture.source.data as ImageBitmap
+          if (typeof bitmap.close === 'function') bitmap.close()
+        }
+      }
+    })
+  }
+}
+
 export async function loadFishModels(
   loader: GLTFLoader,
   shared: RefractionUniforms,

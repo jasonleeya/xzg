@@ -13,9 +13,10 @@ export interface SharedUniforms extends RefractionUniforms {
   dry: { value: boolean }
   contours: { value: boolean }
   bedMap: { value: THREE.DataTexture | null }
-  stone: { value: THREE.Texture }
-  norm: { value: THREE.Texture }
-  sand: { value: THREE.Texture }
+  // 三张环境贴图在并行加载完成后由 setTextures 回填。
+  stone: { value: THREE.Texture | null }
+  norm: { value: THREE.Texture | null }
+  sand: { value: THREE.Texture | null }
   shadowTex: { value: THREE.Texture }
   pane: { value: THREE.Vector3 }
   planeOffset: { value: number }
@@ -23,6 +24,8 @@ export interface SharedUniforms extends RefractionUniforms {
 
 export interface MaterialSystem {
   shared: SharedUniforms
+  // 环境贴图就绪后回填；uniform 按引用共享，材质编译发生在首帧渲染时。
+  setTextures(textures: Record<string, THREE.Texture>): void
   create(): THREE.ShaderMaterial
   // 把造景从灯光方向渲染成高度图（软阴影数据源），只在造景变化后调用。
   bake(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): void
@@ -279,7 +282,7 @@ void main(){
  c=throughWater(c,path,level);
  gl_FragColor=vec4(c,1.);
 }`
-export function materialSystem(textures: Record<string, THREE.Texture>): MaterialSystem {
+export function materialSystem(textures: Record<string, THREE.Texture> = {}): MaterialSystem {
   const target = new THREE.WebGLRenderTarget(1536, 896)
   const shared: SharedUniforms = {
     ...uniforms,
@@ -299,6 +302,11 @@ export function materialSystem(textures: Record<string, THREE.Texture>): Materia
       fragmentShader: frag,
       side: THREE.DoubleSide,
     })
+  }
+  function setTextures(textures: Record<string, THREE.Texture>) {
+    shared.stone.value = textures.stone ?? null
+    shared.norm.value = textures.norm ?? null
+    shared.sand.value = textures.sand ?? null
   }
   function bake(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
     scene.overrideMaterial = new THREE.ShaderMaterial({
@@ -322,5 +330,5 @@ export function materialSystem(textures: Record<string, THREE.Texture>): Materia
     scene.overrideMaterial.dispose()
     scene.overrideMaterial = null
   }
-  return { shared, create, bake }
+  return { shared, setTextures, create, bake }
 }

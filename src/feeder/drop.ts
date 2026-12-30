@@ -11,6 +11,11 @@ export interface AirborneDrop {
   position: THREE.Vector3
 }
 
+// 复用的射线对象与缸沿平面。调用方都在下一次调用前读完落点。
+const raycaster = new THREE.Raycaster()
+const rimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -RIM)
+const hitPoint = new THREE.Vector3()
+
 // 对准缸口所在平面。即使视线能穿过侧壁看到水，也不能从缸底或侧面投喂。
 export function openingHit(
   camera: THREE.Camera,
@@ -21,12 +26,9 @@ export function openingHit(
   const x = ((pointer.clientX - rect.left) / rect.width) * 2 - 1
   const y = 1 - ((pointer.clientY - rect.top) / rect.height) * 2
   if (Math.abs(x) > 1 || Math.abs(y) > 1) return null
-  const ray = new THREE.Raycaster()
-  ray.setFromCamera({ x, y } as THREE.Vector2, camera)
-  const hit = ray.ray.intersectPlane(
-    new THREE.Plane(new THREE.Vector3(0, 1, 0), -RIM),
-    new THREE.Vector3(),
-  )
+  // 投喂期间每次指针移动都会调用，射线、平面和落点全部复用。
+  raycaster.setFromCamera({ x, y } as THREE.Vector2, camera)
+  const hit = raycaster.ray.intersectPlane(rimPlane, hitPoint)
   if (!hit || Math.abs(hit.x) >= W || Math.abs(hit.z) >= D) return null
   return hit
 }

@@ -171,6 +171,7 @@ function sense(fish: Swimmer, group: Swimmer[]) {
     if (d2 < 1.55 ** 2) fish.neighbors.push(other)
   }
 }
+const intentionResult = { heading: 0, level: 0, speed: 0 }
 function intention(fish: Swimmer, food: Pellet | null) {
   let heading = fish.course + 0.23 * sin(1.37 * fish.clock) + 0.11 * sin(0.71 * fish.clock + fish.seed)
   let level = fish.level + 0.072 * sin(1.6 * fish.clock)
@@ -227,7 +228,11 @@ function intention(fish: Swimmer, food: Pellet | null) {
     fish.biteStretchTarget = 0
     fish.peckTarget = 0
   }
-  return { heading, level, speed }
+  // steer 同样在下一次调用前读完，复用同一个结果对象。
+  intentionResult.heading = heading
+  intentionResult.level = level
+  intentionResult.speed = speed
+  return intentionResult
 }
 
 // 对候选航向估计最近相遇点。rx/ry/rz 是两条鱼前半身的位置差，vx/vy/vz 是相对速度。
@@ -281,6 +286,8 @@ function traffic(fish: Swimmer, dx: number, dz: number, speed: number, pitch: nu
 
 // 在不同方向探测鱼头和前方净空。游得越快，看得越远。
 // 返回走这条路线的代价，同时记录能否抬头越过低矮的砂坡或岩石。
+// 复用的探测结果对象，避免每帧生成数千个临时对象。
+const probeResult = { cost: 0, lift: 0 }
 function probe(
   fish: Swimmer,
   habitat: HabitatMap,
@@ -317,7 +324,10 @@ function probe(
     }
     if (habitat.plants(x, z) > y - radius) plant = max(plant, weight)
   }
-  return { cost: 7 * wall + 6 * rock + 0.34 * plant, lift }
+  // 写入模块级复用对象：steer 在下一次探测前就读完了 cost/lift。
+  probeResult.cost = 7 * wall + 6 * rock + 0.34 * plant
+  probeResult.lift = lift
+  return probeResult
 }
 
 // 对一组可达方向评分。延续当前弧线有小幅奖励，减轻左右反复试探。

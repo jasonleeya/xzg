@@ -9,7 +9,7 @@ import { roomScene } from './room.ts'
 import { materialSystem } from './water/materials.ts'
 import { makeGarden } from './aquascape/garden.ts'
 import { makeFish } from './fish/fish.ts'
-import { loadFishModels } from './fish/fishAssets.ts'
+import { loadFishModels, releaseTemplateCpuCopies } from './fish/fishAssets.ts'
 import { createFeeder } from './feeder/controller.ts'
 import { observationHints } from './hints.ts'
 import { makeParticles } from './water/particles.ts'
@@ -56,8 +56,11 @@ async function start() {
   neonKey.position.set(-0.6, 2.1, 1.2)
   inner.add(neonFill, neonKey)
   // 图片与手部模型的开发、发布路径都由 Vite 解析。
-  const loader = new THREE.TextureLoader(),
-    textures: Record<string, THREE.Texture> = {}
+  // 鱼模型体积最大（下载加高分辨率解码），先于贴图启动，两路并行。
+  const system = materialSystem({})
+  const templatesPromise = loadFishModels(new GLTFLoader(), system.shared)
+  const loader = new THREE.TextureLoader()
+  const textures: Record<string, THREE.Texture> = {}
   await Promise.all(
     Object.entries(images).map(async ([k, url]) => {
       let tex = await loader.loadAsync(url)
@@ -69,7 +72,7 @@ async function start() {
   )
   const { room: env, setDrained } = roomScene(room, textures)
   const render = makeWater(room, env)
-  const system = materialSystem(textures)
+  system.setTextures(textures)
   // 固定造景、游动生物分组管理，阴影烘焙只看造景组。
   const gardenGroup = new THREE.Group()
   const animals = new THREE.Group()
@@ -82,8 +85,9 @@ async function start() {
   if (history.warning) notify(history.warning)
   const garden = makeGarden(gardenGroup, system.create())
   const ground = (x, z) => heightAt(history.state.heights, x, z)
-  const modelLoader = new GLTFLoader()
-  const boundTemplates = await loadFishModels(modelLoader, system.shared)
+  // 等并行加载中的鱼模型就绪，并释放 CPU 侧的贴图解码副本。
+  const boundTemplates = await templatesPromise
+  releaseTemplateCpuCopies(gl, boundTemplates)
   const fish = makeFish(animals, system, ground, boundTemplates)
   fish.setCounts(history.state.life)
   makeParticles(animals, system.shared)
@@ -95,6 +99,7 @@ async function start() {
   const redraw = () => {
     dirty = true
   }
+  const mealStatus = $('mealStatus') as FlexibleElement
   const feeder = await createFeeder({ canvas, camera, room, fish, redraw, notify })
   let debugPanel
   const editor = createEditor({
@@ -220,9 +225,9 @@ async function start() {
       if (animals.visible) {
         fish.update(live ? dt : 0)
         const report = fish.mealReport()
-        if ($('mealStatus').textContent !== report) {
-          $('mealStatus').textContent = report
-          $('mealStatus').hidden = !report
+        if (mealStatus.textContent !== report) {
+          mealStatus.textContent = report
+          mealStatus.hidden = !report
         }
       }
       render(gl, camera, inner, system.shared)

@@ -39,6 +39,8 @@ export const SWALLOW_TIME = 0.1
 // 与水下实例缓冲区共用上限，只限制同时存在的颗粒数。
 export const MAX_PELLETS = 768
 const EXPIRE = 300
+// 颗粒数量或漂浮/下沉/落底状态变化时递增。mealReport 只在变化后重建字符串。
+let pelletsVersion = 0
 // 落底后的停留时间独立计量。漂浮时间拉长后，鱼粮仍能在砂面保留完整的觅食窗口。
 const expired = (pellet: Pellet) => (pellet.restingFor ?? 0) > EXPIRE
 // 鱼的视野随体型变化。漂浮颗粒保留原有范围，沉降和落底颗粒放宽一点，
@@ -88,7 +90,13 @@ export function ration(
     }
   })
 }
-export function drift(pellet: Pellet, dt: number, habitat: HabitatMap, sinkSpeed = defaults.sinkSpeed) {
+export function drift(
+  pellet: Pellet,
+  dt: number,
+  habitat: HabitatMap,
+  sinkSpeed = defaults.sinkSpeed,
+) {
+  const previousState = pellet.state
   pellet.age += dt
   const afloat = pellet.age < pellet.floatFor
   const wasResting = pellet.state === 'resting'
@@ -114,6 +122,7 @@ export function drift(pellet: Pellet, dt: number, habitat: HabitatMap, sinkSpeed
     // 落稳时才累计停留时间，避免刚碰到底床就被整步时间误判为残饵。
     pellet.restingFor = pellet.state === 'resting' ? (wasResting ? (pellet.restingFor ?? 0) + dt : 0) : 0
   }
+  if (pellet.state !== previousState) pelletsVersion++
 }
 function visible(fish: Swimmer, pellet: Pellet, habitat: HabitatMap) {
   const surface = habitat.surface ?? habitat.floor
@@ -178,10 +187,12 @@ export function createFeeding() {
     if (!pellets.length) scan = 0
     pellets.push(...batch)
     dropped += batch.length
+    pelletsVersion++
     emptyFor = 0
     return true
   }
   function clear(group: Swimmer[]) {
+    pelletsVersion++
     pellets.length = 0
     dropped = eaten = emptyFor = scan = 0
     for (const fish of group) {
@@ -264,16 +275,27 @@ export function createFeeding() {
         fish.dash = 0.75
       }
     }
-    if (pellets.length) {
-      pellets = pellets.filter((leftover) => !leftover.eaten && !expired(leftover))
-      if (scan <= 0) {
-        notice(group, pellets, habitat)
-        scan = 0.12
-      }
+    // 原地压缩：吃掉和过期的颗粒前移覆盖，避免每个模拟子步都分配新数组。
+    let kept = 0
+    for (let i = 0; i < pellets.length; i++) {
+      const leftover = pellets[i]
+      if (!leftover.eaten && !expired(leftover)) pellets[kept++] = leftover
+    }
+    if (kept !== pellets.length) {
+      pellets.length = kept
+      pelletsVersion++
+    }
+    if (pellets.length && scan <= 0) {
+      notice(group, pellets, habitat)
+      scan = 0.12
     }
   }
+  let reportCache = ''
+  let reportCacheVersion = -1
   function report() {
     if (!dropped) return ''
+    if (reportCacheVersion === pelletsVersion) return reportCache
+    reportCacheVersion = pelletsVersion
     let floating = 0,
       resting = 0
     for (const pellet of pellets) {
@@ -283,7 +305,8 @@ export function createFeeding() {
     const sinking = pellets.length - floating - resting
     const expiredCount = dropped - eaten - pellets.length
     const counts = `已投 ${dropped}　漂浮 ${floating}　下沉 ${sinking}　落底 ${resting}　已吃 ${eaten}`
-    return expiredCount ? counts + '　清理 ' + expiredCount : counts
+    reportCache = expiredCount ? counts + '　清理 ' + expiredCount : counts
+    return reportCache
   }
   return {
     settings,
