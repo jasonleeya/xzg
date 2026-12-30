@@ -105,7 +105,9 @@ node compare.mjs http://127.0.0.1:5173/ dist/Optics.jpg
 - src/hints.js 和 src/hints.css 统一显示观察、投喂和造景提示。src/resources.js 引入贴图、手部模型和图标，scripts/icons.mjs 为 Vite 提供图标。
 - src/fish/shrimp.js 生成底栖虾的模型和沿砂面移动的轨迹。
 - src/fish/fishSpecies.js 维护物种列表，src/fish/fishAssets.js 自动发现 assets/fish 中的 GLB，src/fish/modelRuntime.js 为每条鱼实例化模型和动画。
-- src/main.js 管理相机、触摸和鼠标输入、暂停、画质上限和渲染顺序。
+- src/main.js 装配场景与渲染循环，编排投喂等模式，并设置画质上限。
+- src/controls.js 持有预设机位、缓动、指针触控手势和投喂长按。
+- src/ui.js 管理暂停、水体设置面板、隐藏模式、全屏和快捷键。
 - src/water/optics.js 计算各入射面的视深、菲涅尔反射、水面高度、涟漪、折射偏移和缸内反射。相对的玻璃共用渲染缓冲，同一帧最多分别渲染两个侧壁方向和一个水面方向。
 - src/water/materials.js 提供水下着色、静态造景阴影、基于水程的颜色衰减以及近似焦散。src/room.js 构建桌子、缸边、底垫和房间投影。
 - src/aquascape/garden.js 生成砂床、碎石、主石、茎草和前景植株。src/geometry.js 把几何数据合批。src/fish/fish.js 生成鱼体、眼睛与鱼鳍，同步游动姿态和投喂。src/water/particles.js 负责气泡与微粒。
