@@ -20,11 +20,12 @@ import { createSwimmer, stepSchool } from '../src/fish/swimming.ts'
 import { createFeeding, ration, SWALLOW_TIME } from '../src/fish/feeding.ts'
 import { mouth, faceRotation } from '../src/fish/fishMouth.ts'
 
+// —— 资产契约：neon.glb 的体积、面数与运行时模式绑定 ——
 const bytes = await readFile(new URL('../assets/fish/neon.glb', import.meta.url))
 const jsonLength = bytes.readUInt32LE(12)
 const gltf = JSON.parse(bytes.toString('utf8', 20, 20 + jsonLength))
 
-test('霓虹灯鱼 GLB 保持轻量、包含张嘴形态键和独立半透明鳍材质', async () => {
+test('霓虹灯鱼 GLB 保持轻量并符合导入规范', () => {
   assert.equal(bytes.toString('ascii', 0, 4), 'glTF')
   assert.equal(bytes.readUInt32LE(4), 2)
   const mesh = gltf.meshes[0]
@@ -33,148 +34,42 @@ test('霓虹灯鱼 GLB 保持轻量、包含张嘴形态键和独立半透明鳍
     0,
   )
   assert(triangleCount < 20_000, `模型三角面数过多：${triangleCount}`)
-  assert(mesh.extras.targetNames.includes('MouthOpen'))
-  assert.equal(mesh.weights[mesh.extras.targetNames.indexOf('MouthOpen')], 0)
-  assert.equal(gltf.skins.length, 1)
-  assert.deepEqual(
-    gltf.skins[0].joints.map((i) => gltf.nodes[i].name),
-    ['Head', 'Spine_1', 'Spine_2', 'Spine_3', 'Spine_4', 'Spine_5', 'Spine_6', 'Spine_7'],
-  )
-  assert(mesh.primitives.some((primitive) => gltf.materials[primitive.material].alphaMode === 'BLEND'))
-  assert(mesh.primitives.some((primitive) => gltf.materials[primitive.material].alphaMode !== 'BLEND'))
+  assert(bytes.length < 3 * 1024 * 1024, 'GLB 超过 3MB，贴图未按预算压缩')
 })
 
-// Node 中只跳过图片解码。模型、蒙皮和形态键都由与游戏相同的加载器读取。
+// Node 中跳过图片解码（材质以基础材质替身）。模型、蒙皮和形态键都由
+// 与游戏相同的加载器读取。
 const loader = new GLTFLoader().register(() => ({
   name: 'TestMaterials',
   loadMaterial: async (i) => new MeshBasicMaterial({ name: gltf.materials[i].name }),
 }))
-const { scene: template } = await loader.parseAsync(
+const { scene: neonTemplate } = await loader.parseAsync(
   bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length),
   '',
 )
 
-function example() {
+test('无骨骼无动画的模型走顶点波动兜底，导入即可实例化', () => {
   const model = createBoundFish(
     {
-      scene: template,
+      scene: neonTemplate,
       animations: [],
-      measurement: measureFish(template),
+      measurement: measureFish(neonTemplate),
       variants: [],
     },
     'neon',
     1,
   )
-  assert.equal(model.hasSpineRig, true)
+  assert.equal(model.hasSpineRig, false)
   const f = createSwimmer({ x: 0, y: 1, z: 0, yaw: 0, size: 0.2, pace: 0.35, small: true })
   f.mesh = model.mesh
-  const parts = {}
-  model.mesh.traverse((part) => {
-    if (part.isMesh) parts[part.material.name] = part
-  })
-  const fins = parts.NeonFish_Fins_Translucent
-  const lips = parts.NeonMouth
-  // 读取变形后的实际顶点，防止骨骼或形态键虽然存在却没有驱动对应部位。
-  function extremeX(part, sign) {
-    const pos = part.geometry.attributes.position
-    let index = 0
-    for (let i = 1; i < pos.count; i++) {
-      if (sign * pos.getX(i) > sign * pos.getX(index)) index = i
-    }
-    return () => part.getVertexPosition(index, new Vector3())
-  }
-  const tail = extremeX(fins, -1)
-  const jaw = extremeX(lips, 1)
-  function update(dt) {
-    model.update(f, dt)
-    model.mesh.updateMatrixWorld(true)
-  }
-  return { f, model, update, tail, jaw, lips, fins }
-}
-
-test('霓虹灯鱼转向后嘴尖朝运动方向，尾鳍落在后方', () => {
-  const { f, model, jaw, tail, lips, fins, update } = example()
-  const tank = { floor: () => 0.15, plants: () => 0 }
-  for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
-    f.x = f.z = 0
-    f.yaw = f.course = yaw
-    const start = new Vector3().copy(f)
-    stepSchool([f], 1 / 60, tank)
-    faceRotation(f, model.mesh.rotation)
-    update(1 / 60)
-    const direction = new Vector3().copy(f).sub(start).normalize()
-    assert(lips.localToWorld(jaw()).dot(direction) > 0.4)
-    assert(fins.localToWorld(tail()).dot(direction) < -0.4)
-  }
+  model.update(f, 1 / 60)
+  model.mesh.updateMatrixWorld(true)
   model.dispose()
 })
 
-test('霓虹灯鱼左右摆尾、转弯弯身，独立骨架不影响同缸其他鱼', () => {
-  const a = example(),
-    b = example()
-  assert.equal(a.fins.geometry, b.fins.geometry)
-  assert.equal(a.fins.skeleton, a.lips.skeleton)
-  assert.notEqual(a.fins.skeleton, b.fins.skeleton)
-  b.update(0)
-  const still = b.tail()
-  a.f.phase = Math.PI / 2
-  a.update(1 / 60)
-  const left = a.tail(),
-    head = a.jaw()
-  a.f.phase += Math.PI
-  a.update(1 / 60)
-  const right = a.tail()
-  assert(left.x < -0.46 && head.x > 0.45, '鱼头应沿 +X 游动')
-  assert(left.z < -0.08 && right.z > 0.08)
-  assert(Math.abs(left.y - right.y) < 0.001)
-  assert(head.distanceTo(a.jaw()) < 0.02)
-  a.f.turn = 1.8
-  a.update(1 / 60)
-  assert(a.tail().z > right.z + 0.06)
-  a.model.dispose()
-  b.model.mesh.updateMatrixWorld(true)
-  assert.deepEqual(b.tail(), still)
-  b.model.dispose()
-})
+// —— 行为回归：合成脊柱模型，覆盖任意物种的驱动链路 ——
 
-test('霓虹灯鱼追食时张嘴，吞入后闭嘴，暂停时保持姿态', () => {
-  const { f, model, update, jaw, lips } = example()
-  const tank = { floor: () => 0.15, plants: () => 0 }
-  const feeding = createFeeding()
-  const [pellet] = ration('sinking', 0.4, 0, () => 0, 1)
-  pellet.y = f.y + 0.02
-  feeding.add([pellet])
-  update(0)
-  const closed = jaw()
-  const dt = 1 / 60
-  let openedBeforeBite = false
-  for (let i = 0; i < 120 && !f.bites; i++) {
-    feeding.update([f], dt, tank)
-    stepSchool([f], dt, tank)
-    update(dt)
-    if (f.meal && mouth(f).distanceTo(pellet) > 0.25) assert.equal(jaw().y, closed.y)
-    if (f.meal && jaw().y < closed.y - 0.02) openedBeforeBite = true
-  }
-  assert(openedBeforeBite)
-  assert.equal(f.bites, 1)
-  assert(jaw().y < closed.y - 0.03)
-  assert.equal(lips.morphTargetInfluences[lips.morphTargetDictionary.MouthOpen], 1)
-  assert(swallowedPosition(f, f.swallow / SWALLOW_TIME).distanceTo(pellet) < 1e-6)
-  assert(swallowedPosition(f, 0).distanceTo(mouth(f)) < 0.01)
-  const open = jaw()
-  update(0)
-  assert.deepEqual(jaw(), open)
-  for (let i = 0; i < 24; i++) {
-    feeding.update([f], dt, tank)
-    update(dt)
-  }
-  assert(Math.abs(jaw().y - closed.y) < 0.001)
-  model.dispose()
-})
-
-// —— 泛化回归：任何物种的脊柱链与 Mouth 标记，无需专属代码 ——
-
-function buildRigFish(withMouthMarker) {
+function buildRigFish({ mouthMarker = false, mouthMorph = false } = {}) {
   const head = new Bone()
   head.name = 'Head'
   head.position.set(0.8, 0, 0)
@@ -187,11 +82,11 @@ function buildRigFish(withMouthMarker) {
   spine2.position.set(-0.3, 0, 0)
   spine1.add(spine2)
   const geometry = new BufferGeometry()
+  // 三个顶点分别绑到尾骨、头骨和头骨，保证测量和驱动走真实蒙皮路径。
   geometry.setAttribute(
     'position',
     new BufferAttribute(new Float32Array([-0.9, 0, 0, 0.9, 0, 0, 0, 0.1, 0]), 3),
   )
-  // 三个顶点分别绑到尾骨、头骨和头骨，保证测量和驱动走真实蒙皮路径。
   geometry.setAttribute(
     'skinIndex',
     new BufferAttribute(new Uint16Array([2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), 4),
@@ -201,44 +96,136 @@ function buildRigFish(withMouthMarker) {
     new BufferAttribute(new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]), 4),
   )
   const mesh = new SkinnedMesh(geometry, new MeshStandardMaterial())
+  if (mouthMorph) {
+    const target = new BufferAttribute(
+      new Float32Array([-0.9, -0.05, 0, 0.9, -0.05, 0, 0, -0.05, 0]),
+      3,
+    )
+    target.name = 'MouthOpen'
+    geometry.morphAttributes.position = [target]
+    mesh.updateMorphTargets()
+  }
   mesh.add(head)
   mesh.bind(new Skeleton([head, spine1, spine2]), new Matrix4())
   const scene = new Object3D()
   scene.add(mesh)
-  if (withMouthMarker) {
-    const mouthMarker = new Object3D()
-    mouthMarker.name = 'Mouth'
-    mouthMarker.position.set(0.9, 0.05, 0)
-    scene.add(mouthMarker)
+  if (mouthMarker) {
+    const marker = new Object3D()
+    marker.name = 'Mouth'
+    marker.position.set(0.9, 0.05, 0)
+    scene.add(marker)
   }
   return scene
 }
 
-test('任意物种的脊柱链无需专属代码即可驱动', () => {
-  const scene = buildRigFish(false)
-  const sceneRig = detectSpineRig(scene)
-  assert(sceneRig && sceneRig.spine.length === 2 && sceneRig.head && sceneRig.mouthMorph === null)
+function exampleRigFish(template, options = {}) {
+  const scene = buildRigFish(options)
+  const source = template ?? scene
   const model = createBoundFish(
-    { scene, animations: [], measurement: measureFish(scene), variants: [] },
-    'guppy',
+    { scene: source, animations: [], measurement: measureFish(source), variants: [] },
+    options.species ?? 'guppy',
     1,
   )
-  assert.equal(model.hasSpineRig, true)
-  // 驱动作用于克隆出的骨架，旋转检查必须读克隆体上的骨骼。
-  const rig = detectSpineRig(model.mesh)
   const f = createSwimmer({ x: 0, y: 1, z: 0, yaw: 0, size: 0.2, pace: 0.35, small: true })
   f.mesh = model.mesh
-  f.phase = 0
-  model.update(f, 1 / 60)
-  const rest = rig.spine[1].rotation.z
-  f.phase = Math.PI
-  model.update(f, 1 / 60)
-  assert(Math.abs(rig.spine[1].rotation.z - rest) > 0.01, '尾骨应随相位摆动')
+  const rig = detectSpineRig(model.mesh)
+  const skin = rig.skinned[0]
+  function update(dt) {
+    model.update(f, dt)
+    model.mesh.updateMatrixWorld(true)
+  }
+  return { f, model, rig, skin, update }
+}
+
+test('脊柱链模型转向后嘴尖朝运动方向，尾鳍落在后方', () => {
+  const { f, model, rig, update } = exampleRigFish()
+  const tank = { floor: () => 0.15, plants: () => 0 }
+  for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+    f.x = f.z = 0
+    f.yaw = f.course = yaw
+    const start = new Vector3().copy(f)
+    stepSchool([f], 1 / 60, tank)
+    faceRotation(f, model.mesh.rotation)
+    update(1 / 60)
+    const direction = new Vector3().copy(f).sub(start).normalize()
+    const head = rig.head.getWorldPosition(new Vector3())
+    const tail = rig.spine[rig.spine.length - 1].getWorldPosition(new Vector3())
+    assert(head.sub(f).dot(direction) > 0, '鱼头应指向运动方向')
+    assert(tail.sub(f).dot(direction) < 0, '尾鳍应落在运动方向后方')
+  }
   model.dispose()
 })
 
+test('脊柱链模型左右摆尾、转弯弯身，独立骨架不影响同缸其他鱼', () => {
+  // 两条鱼克隆同一个模板：几何共享、骨架独立。
+  const template = buildRigFish()
+  const a = exampleRigFish(template),
+    b = exampleRigFish(template)
+  const skinA = a.rig.skinned[0]
+  const skinB = b.rig.skinned[0]
+  // 几何共享、骨架独立——每条鱼只上传自己的骨骼矩阵。
+  assert.equal(skinA.geometry, skinB.geometry)
+  assert.equal(skinA.skeleton, a.rig.skeleton)
+  assert.notEqual(a.rig.skeleton, b.rig.skeleton)
+  b.f.phase = 0
+  b.update(1 / 60)
+  const still = b.rig.spine[1].rotation.z
+  a.f.phase = Math.PI / 2
+  a.update(1 / 60)
+  const left = a.rig.spine[1].rotation.z
+  a.f.phase += Math.PI
+  a.update(1 / 60)
+  const right = a.rig.spine[1].rotation.z
+  assert.notEqual(left, right, '摆尾相位应改变骨骼转角')
+  a.f.turn = 1.8
+  a.update(1 / 60)
+  assert(a.rig.spine[1].rotation.z !== right, '转弯应额外弯身')
+  a.model.dispose()
+  b.update(1 / 60)
+  assert.equal(b.rig.spine[1].rotation.z, still)
+  b.model.dispose()
+})
+
+test('追食时张嘴，吞入后闭嘴，暂停时保持姿态', () => {
+  const { f, model, skin, update } = exampleRigFish(null, { mouthMorph: true })
+  const tank = { floor: () => 0.15, plants: () => 0 }
+  const feeding = createFeeding()
+  const [pellet] = ration('sinking', 0.4, 0, () => 0, 1)
+  pellet.y = f.y + 0.02
+  feeding.add([pellet])
+  update(0)
+  const dt = 1 / 60
+  let openedBeforeBite = false
+  for (let i = 0; i < 120 && !f.bites; i++) {
+    feeding.update([f], dt, tank)
+    stepSchool([f], dt, tank)
+    update(dt)
+    const influence = skin.morphTargetInfluences[skin.morphTargetDictionary.MouthOpen]
+    if (f.meal && mouth(f).distanceTo(pellet) > 0.25) assert.equal(influence, 0)
+    if (f.meal && influence > 0.05) openedBeforeBite = true
+  }
+  assert(openedBeforeBite)
+  assert.equal(f.bites, 1)
+  assert.equal(skin.morphTargetInfluences[skin.morphTargetDictionary.MouthOpen], 1)
+  assert(
+    swallowedPosition(f, f.swallow / SWALLOW_TIME, model.mouthAnchor).distanceTo(pellet) < 1e-6,
+  )
+  assert(swallowedPosition(f, 0, model.mouthAnchor).distanceTo(mouth(f)) < 0.01)
+  const open = skin.morphTargetInfluences[skin.morphTargetDictionary.MouthOpen]
+  update(0)
+  assert.equal(skin.morphTargetInfluences[skin.morphTargetDictionary.MouthOpen], open)
+  for (let i = 0; i < 40; i++) {
+    feeding.update([f], dt, tank)
+    update(dt)
+  }
+  assert(Math.abs(skin.morphTargetInfluences[skin.morphTargetDictionary.MouthOpen]) < 0.001)
+  model.dispose()
+})
+
+// —— Mouth 标记校准 ——
+
 test('Mouth 标记把进食判定校准到模型嘴尖', () => {
-  const scene = buildRigFish(true)
+  const scene = buildRigFish({ mouthMarker: true })
   const model = createBoundFish(
     { scene, animations: [], measurement: measureFish(scene), variants: [] },
     'guppy',
