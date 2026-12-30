@@ -64,6 +64,8 @@ export interface Swimmer {
   swallow?: number
   swallowFrom?: Pellet | null
   bites?: number
+  // 受惊剩余时间（scare 写入）：期间跳过鱼群聚拢对齐，各自保持逃跑航向。
+  panicFor?: number
   // 水面波纹（optics.surfaceWake 维护）。
   lastWake?: number
   surfaced?: boolean
@@ -149,7 +151,13 @@ export function createSwimmer({
 function wander(fish: Swimmer, dt: number) {
   fish.clock += dt
   fish.nextChoice -= dt
+  fish.panicFor = max(0, (fish.panicFor ?? 0) - dt)
   if (fish.nextChoice <= 0) {
+    // 受惊期间不换向：保持逃跑航向直到 panicFor 归零。
+    if ((fish.panicFor ?? 0) > 0) {
+      fish.nextChoice = 0.12
+      return
+    }
     fish.nextChoice = (1.3 + 2.6 * random(fish)) * (fish.small ? 0.77 : 1)
     const angle = (random(fish) < 0.24 ? 1.22 : 0.27) + random(fish) * 0.79
     fish.course = fish.yaw + (random(fish) < 0.5 ? -angle : angle)
@@ -176,8 +184,12 @@ function intention(fish: Swimmer, food: Pellet | null) {
   let heading = fish.course + 0.23 * sin(1.37 * fish.clock) + 0.11 * sin(0.71 * fish.clock + fish.seed)
   let level = fish.level + 0.072 * sin(1.6 * fish.clock)
   const pulse = 0.5 + 0.5 * sin(fish.clock * 2.34 + 0.77 * sin(fish.clock * 1.04))
-  let speed = fish.cruise * fish.dash * (0.64 + 0.59 * pulse)
-  if (fish.small) {
+  // 受惊时爆发速度不带脉冲谷底，保持全速逃窜。
+  const panicking = (fish.panicFor ?? 0) > 0
+  let speed = panicking
+    ? fish.cruise * fish.dash
+    : fish.cruise * fish.dash * (0.64 + 0.59 * pulse)
+  if (fish.small && !panicking) {
     // 霓虹灯鱼参考附近同伴的朝向和重心，保留自己的探索方向。
     let x = 0,
       z = 0,
@@ -360,6 +372,9 @@ function steer(fish: Swimmer, habitat: HabitatMap, food: Pellet | null) {
     pitch = clamp(approach + 0.17 * vertical, -0.85, min(0.9, waterLimit))
   }
   const predictedSpeed = max(fish.speed, speed * 0.78)
+  // 受惊时逃命航向压倒一切：偏离权重远高于巡航，转向消耗几乎不计，
+  // 鱼才会真正放弃当前巡航方向掉头窜逃。
+  const panicking = (fish.panicFor ?? 0) > 0
   let best = Infinity,
     desiredTurn = 0,
     desiredPitch = pitch,
@@ -377,7 +392,10 @@ function steer(fish: Swimmer, habitat: HabitatMap, food: Pellet | null) {
     if (angle === 0) brake = clamp(risk * 0.36, 0, 0.72)
     const deviation = wrap(heading - yaw)
     const effort = angle - 0.34 * fish.turn
-    const score = risk + (food ? 1.75 : 0.29) * deviation ** 2 + 0.32 * effort ** 2
+    const score =
+      risk +
+      (food ? 1.75 : panicking ? 7 : 0.29) * deviation ** 2 +
+      (panicking ? 0.06 : 0.32) * effort ** 2
     if (score < best) {
       best = score
       desiredTurn = angle
@@ -404,7 +422,12 @@ function steer(fish: Swimmer, habitat: HabitatMap, food: Pellet | null) {
   fish.desiredPitch = desiredPitch
   // 追食时不能让避障刹车把鱼停在鱼粮旁边。路线选择仍然负责绕开硬景，
   // 速度保持在进食速度，鱼嘴接触窗口会处理最后一小段距离。
-  fish.desiredSpeed = food ? speed : speed * (1 - 0.78 * brake) * (1 - 0.19 * min(1, abs(desiredTurn)))
+  // 受惊时全程满速：转弯和避障刹车都不减速，逃窜距离才够长。
+  fish.desiredSpeed = panicking
+    ? speed
+    : food
+      ? speed
+      : speed * (1 - 0.78 * brake) * (1 - 0.19 * min(1, abs(desiredTurn)))
 }
 
 // 沿鱼身取五个采样点，估计这一方向的最低安全高度。
@@ -457,9 +480,25 @@ export function settle(group: Swimmer[], habitat: HabitatMap) {
 
 function advance(fish: Swimmer, dt: number, habitat: HabitatMap) {
   // 追食时鱼需要快速把嘴对准小颗粒，远距离加速仍受交通探测限制。
-  const maxRate = fish.meal ? (fish.small ? 4.2 : 3.35) : fish.small ? 3.15 : 2.15
+  // 受惊时转弯和提速都大幅放宽，保证瞬间炸开。
+  const panicking = (fish.panicFor ?? 0) > 0
+  const maxRate = fish.meal
+    ? fish.small
+      ? 4.2
+      : 3.35
+    : panicking
+      ? fish.small
+        ? 5.2
+        : 4
+      : fish.small
+        ? 3.15
+        : 2.15
   const turn = clamp(fish.desiredTurn * 2.35, -maxRate, maxRate)
-  fish.turn = blend(fish.turn, turn, 1 - Math.exp(-dt * (fish.meal ? 8 : fish.small ? 7 : 5.2)))
+  fish.turn = blend(
+    fish.turn,
+    turn,
+    1 - Math.exp(-dt * (fish.meal ? 8 : panicking ? 9.5 : fish.small ? 7 : 5.2)),
+  )
   fish.biteStretch = blend(
     fish.biteStretch ?? 0,
     fish.meal ? (fish.biteStretchTarget ?? 0) : 0,
@@ -477,7 +516,9 @@ function advance(fish: Swimmer, dt: number, habitat: HabitatMap) {
       : 8
     : fish.speed > fish.desiredSpeed
       ? 3.8
-      : 2.1
+      : panicking
+        ? 7.5
+        : 2.1
   fish.speed = blend(fish.speed, fish.desiredSpeed, 1 - Math.exp(-dt * speedRate))
   fish.yaw = wrap(fish.yaw + dt * fish.turn)
   const dx = cos(fish.yaw),

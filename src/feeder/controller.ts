@@ -56,6 +56,8 @@ export async function createFeeder({ canvas, camera, room, fish, redraw, notify 
   room.add(grains)
   const matrix = new THREE.Matrix4()
   const airborne = []
+  // 长按倾瓶：true 时倾瓶动画停在中段（瓶口朝下），松开后才走完后半段。
+  let pourHold = false
   const button = $('feed')
   const kind = $('feedType')
   let pointer = null
@@ -107,7 +109,19 @@ export async function createFeeder({ canvas, camera, room, fish, redraw, notify 
     const flick = Math.sin(Math.PI * shake) * 0.19
     bottle.rotation.set(-Math.min(0.55, tilt), az, flick, 'YXZ')
   }
-  function pour(event) {
+  // 按下即开始倾瓶动画；连续投喂期间不重播。
+  function pourAnim() {
+    shake = 1
+    redraw()
+  }
+  // 长按姿态：重播动画前半段到瓶口朝下（flick 峰值）并停住；
+  // 松开后 shake 从中段继续衰减，走完后半段把瓶口抬起。
+  function hold(on) {
+    pourHold = on
+    if (on) shake = 1
+    redraw()
+  }
+  function pour(event, animate = true) {
     const point = hit(event)
     if (!point) return false
     const batch = ration(kind.value, point.x, point.z, Math.random, fish.portion())
@@ -117,12 +131,13 @@ export async function createFeeder({ canvas, camera, room, fish, redraw, notify 
     }
     positionBottle(point)
     airborne.push(...release(batch, bottle.position))
-    shake = 1
+    if (animate) shake = 1
     redraw()
     return true
   }
   function update(dt, drained) {
-    shake = Math.max(0, shake - dt / 0.31)
+    // pourHold 把 shake 钳在中段 0.5：动画后半段（抬起瓶口）留到松开再播。
+    shake = pourHold ? Math.max(0.5, shake - dt / 0.31) : Math.max(0, shake - dt / 0.31)
     if (tool.visible) {
       const point = pointer && hit(pointer)
       bottle.visible = target.visible = !!point
@@ -152,14 +167,17 @@ export async function createFeeder({ canvas, camera, room, fish, redraw, notify 
     setActive,
     track,
     pour,
+    pourAnim,
     ...(import.meta.env?.DEV && {
       clearDrops() {
         airborne.length = 0
         shake = 0
+        pourHold = false
         redraw()
       },
     }),
     hit,
+    hold,
     update,
   }
 }

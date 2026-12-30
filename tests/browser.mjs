@@ -127,9 +127,13 @@ await withSite(async ({ url, newPage }) => {
     await settle(1050)
     assert.equal(await p.locator('[data-view][aria-pressed=true]').getAttribute('data-view'), String(i))
   }
-  // 生物列表：点击条目高亮物种，投影标签与信息卡出现。
+  // 生物列表：悬停条目即高亮个体，点击可固定，再点取消。
   await p.click('#life')
   await p.waitForSelector('#lifePanel:not([hidden])')
+  await p.hover('#lifeRows button:first-child')
+  await p.waitForSelector('.fishTag')
+  await p.hover('#lifeClose')
+  await p.waitForFunction(() => document.querySelectorAll('.fishTag').length === 0)
   await p.click('#lifeRows button:first-child')
   await p.waitForSelector('.fishTag')
   const tags = await p.locator('.fishTag').count()
@@ -137,6 +141,8 @@ await withSite(async ({ url, newPage }) => {
   await p.waitForSelector('#infoCard.on')
   assert((await p.textContent('#infoCard')).includes('锦鲤'))
   await p.click('#lifeRows button:first-child')
+  // 取消固定后指针仍停在该行上，预览标签会保留；移出列表后才消失。
+  await p.hover('#lifeClose')
   await p.waitForFunction(() => document.querySelectorAll('.fishTag').length === 0)
   await p.click('#lifeClose')
 

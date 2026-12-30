@@ -1,12 +1,13 @@
 import * as THREE from 'three'
 import { speciesById } from './fish/fishSpecies.ts'
 import type { Fish } from './fish/fish.ts'
+import type { Shrimp } from './fish/shrimp.ts'
 
 // 悬停检视与生物列表。鼠标停在生物上时，左上角弹出个体信息卡；
-// 右上角的「生物」按钮（L 键）打开当前缸内每只生物的列表，点击某只
-// 后用投影标签高亮它，信息卡同步显示它的个体信息。再点一次取消。
+// 右上角的「生物」按钮（L 键）打开当前缸内每只生物的列表，悬停某只
+// 即用投影标签高亮它并同步信息卡；点击则固定（再点一次取消），触屏也能用。
 
-type Target = { kind: 'fish'; fish: Fish } | { kind: 'shrimp'; mesh: THREE.Mesh; ordinal: number }
+type Target = { kind: 'fish'; fish: Fish } | { kind: 'shrimp'; mesh: Shrimp; ordinal: number }
 
 function targetKey(target: Target) {
   return target.kind === 'fish'
@@ -24,9 +25,18 @@ function targetLabel(target: Target) {
 
 // 观察模式的个体状态文案。
 function statusOf(fish: Fish) {
+  if ((fish.panicFor ?? 0) > 0) return '惊吓'
   if (fish.swallow > 0) return '吞咽'
   if (fish.meal) return '追食中'
   if (fish.full) return '饱食'
+  return '巡航'
+}
+
+// 虾的状态：啃食、寻粮、饱食或巡航。
+function shrimpStatus(s: Shrimp) {
+  if (s.target && s.eatingFor > 0) return '进食中'
+  if (s.target) return '觅食中'
+  if (s.full) return '饱食'
   return '巡航'
 }
 
@@ -44,7 +54,7 @@ export function createInspect({
   canvas: HTMLCanvasElement
   camera: THREE.PerspectiveCamera
   fishes: () => Fish[]
-  shrimps: () => THREE.Mesh[]
+  shrimps: () => Shrimp[]
   blocked: () => boolean
 }) {
   const $ = (id: string) => document.getElementById(id) as FlexibleElement
@@ -60,6 +70,7 @@ export function createInspect({
   let cardKey = ''
   let panelOpen = false
   let selected: Target | null = null
+  let hoverKey: string | null = null
   let tag: HTMLElement | null = null
 
   canvas.addEventListener('pointermove', (e) => {
@@ -142,12 +153,15 @@ export function createInspect({
         ],
       }
     }
+    const s = target.mesh
     return {
       key: targetKey(target),
       head: `${escapeHtml(label.name)}<span>${label.index}</span>`,
       rows: [
-        ['体长', (target.mesh.scale.x * 25).toFixed(1) + ' cm'],
-        ['状态', '底栖觅食'],
+        ['体长', (s.scale.x * 25).toFixed(1) + ' cm'],
+        ['饱食度', Math.round(s.satiety) + '%'],
+        ['状态', shrimpStatus(s)],
+        ['已吃', (s.bites ?? 0) + ' 粒'],
       ],
     }
   }
@@ -209,6 +223,14 @@ export function createInspect({
       .join('')
   }
 
+  // 悬停行即预览该个体；行间的空隙保持上一次悬停，避免标签闪烁。
+  rowsBox.addEventListener('pointerover', (e) => {
+    const button = (e.target as HTMLElement).closest('button[data-key]')
+    if (button) hoverKey = (button as HTMLElement).dataset.key!
+  })
+  rowsBox.addEventListener('pointerleave', () => {
+    hoverKey = null
+  })
   rowsBox.addEventListener('click', (e) => {
     const button = (e.target as HTMLElement).closest('button[data-key]')
     if (!button) return
@@ -219,6 +241,7 @@ export function createInspect({
   })
   function closePanel() {
     panelOpen = false
+    hoverKey = null
     panel.hidden = true
     navButton.setAttribute('aria-pressed', 'false')
   }
@@ -249,18 +272,19 @@ export function createInspect({
         updateRows()
       }
     }
-    // 卡片优先级：悬停个体 > 选中个体 > 无
-    const hoveredTarget = hoverPick()
-    renderCard(hoveredTarget ?? selected)
-    // 高亮标签：跟随选中的个体投影。
-    if (selected) {
-      const label = targetLabel(selected)
+    // 卡片优先级：列表悬停 > 画布悬停 > 固定选中 > 无
+    const fromList = hoverKey ? findTarget(hoverKey) : null
+    renderCard(fromList ?? hoverPick() ?? selected)
+    // 高亮标签：跟随列表悬停或固定选中的个体投影。
+    const tagged = fromList ?? selected
+    if (tagged) {
+      const label = targetLabel(tagged)
       if (!tag) {
         tag = document.createElement('div')
         tag.className = 'fishTag'
         document.body.append(tag)
       }
-      const position = selected.kind === 'fish' ? selected.fish : selected.mesh.position
+      const position = tagged.kind === 'fish' ? tagged.fish : tagged.mesh.position
       const at = toScreen(position)
       if (at) {
         tag.style.opacity = '1'

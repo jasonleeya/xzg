@@ -98,12 +98,13 @@ test('一次只撒五粒，紧邻指定落点，缸角入水也不会穿墙', ()
 test('逐粒入水可立即追加，按各自入水时间清理，统计结束后另起一轮', () => {
   const feeding = createFeeding()
   assert.equal(feeding.report(), '')
-  for (const p of ration('mixed', 0, 0)) assert(feeding.add([p]))
+  // 固定种子让上浮时长确定：混合料 56 秒后开始下沉，95 秒全部落底。
+  for (const p of ration('mixed', 0, 0, () => 0.4)) assert(feeding.add([p]))
   assert.equal(feeding.report(), '已投 5　漂浮 4　下沉 1　落底 0　已吃 0')
   feeding.update([], 2, tank)
   assert(feeding.add(ration('sinking', 1, 0)))
   assert.equal(feeding.report(), '已投 10　漂浮 4　下沉 6　落底 0　已吃 0')
-  feeding.update([], 120, tank)
+  feeding.update([], 140, tank)
   assert.equal(feeding.report(), '已投 10　漂浮 0　下沉 0　落底 10　已吃 0')
   feeding.update([], 301, tank)
   assert.equal(feeding.pellets.length, 0)
@@ -137,7 +138,8 @@ test('饲料按类别漂浮或下沉，无鱼时停在表面，暂停时静止',
     feeding.update([], 0, tank)
     assert.deepEqual(feeding.pellets, before)
     // 浮水料先漂浮更长时间，随后才沉到底床。这里保留未过期的落底窗口。
-    const steps = kind === 'sinking' ? 4800 : kind === 'mixed' ? 4800 : 5200
+    // 随机种子固定为 0.4：混合料漂 56 秒、漂浮料漂 84 秒后开始下沉。
+    const steps = kind === 'sinking' ? 4800 : kind === 'mixed' ? 4800 : 6000
     for (let i = 0; i < steps; i++) feeding.update([], 1 / 40, tank)
     assert.equal(feeding.pellets.length, 5)
     assert(feeding.pellets.every((p) => p.state === 'resting' && Math.abs(p.y - 0.202) < 1e-6))
@@ -145,7 +147,8 @@ test('饲料按类别漂浮或下沉，无鱼时停在表面，暂停时静止',
 })
 test('浮在水面的鱼粮会沿不同方向明显散开，下沉颗粒仍只轻微漂移', () => {
   const floating = createFeeding()
-  floating.add(ration('floating', 0, 0, () => 0.5))
+  // 种子取 1：个体漂速倍率落在上限，散开幅度与全员同速时一致。
+  floating.add(ration('floating', 0, 0, () => 1))
   floating.update([], 12, tank)
   const spread = Math.max(
     ...floating.pellets.flatMap((a, i) =>

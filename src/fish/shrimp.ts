@@ -1,6 +1,9 @@
 import * as THREE from 'three'
 import { Batch, V, mul } from '../geometry.ts'
-import { time } from '../water/optics.ts'
+import { time, W, D } from '../water/optics.ts'
+import { feed } from '../config.ts'
+import { attachFishAttributes } from './fishAttributes.ts'
+import type { Grazer, Pellet } from './feeding.ts'
 import type { MaterialSystem } from '../water/materials.ts'
 
 // 底栖虾使用独立的运动方式。分段腹部、尾扇、步足和触须都由几何体构成。
@@ -52,37 +55,98 @@ function buildShrimp() {
   }
   return body
 }
+// 虾的个体状态直接挂在网格对象上：数量增减时已有的虾保留原状态，
+// 饱食度等属性走扩展属性包。运动层每帧刷新 forwardX/Z 供进食判定使用。
+export type Shrimp = THREE.Mesh & Grazer & {
+  seed: number
+  heading: number
+  homeX: number
+  homeZ: number
+  crawl: number
+}
+
+const TWO_PI = Math.PI * 2
+
 export function createShrimp(
   scene: THREE.Object3D,
   system: MaterialSystem,
   ground: (x: number, z: number) => number,
 ) {
-  const group: THREE.Mesh[] = []
+  const group: Shrimp[] = []
   const geometry = buildShrimp().mesh(null).geometry
   const material = system.create()
+  const limitX = W - 0.06,
+    limitZ = D - 0.06
   function setCount(count: number) {
     while (group.length > count) scene.remove(group.pop())
     while (group.length < count) {
-      const mesh = new THREE.Mesh(geometry, material)
+      // 字段在下方逐个补齐；Mesh 与 Shrimp 的结构差异用双重断言桥接。
+      const mesh = new THREE.Mesh(geometry, material) as unknown as Shrimp
+      const seed = group.length * 2.39996 + 0.83
       mesh.scale.setScalar(0.18 + 0.018 * (group.length % 4))
       mesh.frustumCulled = false
+      mesh.seed = seed
+      mesh.heading = seed
+      // 锚点把虾分散在缸底前半区，寻食时可以离开锚点全缸爬。
+      mesh.homeX = 0.009 + 0.5 * Math.sin(seed * 2.2)
+      mesh.homeZ = 0.42 + 0.16 * Math.sin(seed * 4.7)
+      mesh.crawl = feed.shrimp.crawlSpeed * (0.85 + 0.15 * (group.length % 4))
+      mesh.forwardX = Math.cos(seed)
+      mesh.forwardZ = -Math.sin(seed)
+      mesh.mouthOffset = 0.3 * mesh.scale.x
+      mesh.target = null
+      mesh.eatingFor = 0
+      mesh.eatFor = 0
+      mesh.digest = 0
+      mesh.bites = 0
+      mesh.full = false
+      attachFishAttributes(mesh)
+      mesh.position.set(
+        mesh.homeX + 0.08 * Math.sin(seed * 7.3),
+        0.211,
+        mesh.homeZ + 0.05 * Math.cos(seed * 3.1),
+      )
       scene.add(mesh)
       group.push(mesh)
     }
   }
-  function update() {
-    for (let i = 0; i < group.length; i++) {
-      const mesh = group[i]
-      const t = time.value * (0.13 + 0.022 * (i % 4)) + i * 2.4
-      const x = 0.009 + Math.sin(t) * (0.44 + 0.21 * (i % 5))
-      const z = 0.528 + 0.123 * Math.sin(t * 1.83 + i * 0.51)
-      const dx = Math.cos(t) * (0.44 + 0.21 * (i % 5)),
-        dz = 0.225 * Math.cos(t * 1.83 + i * 0.51)
-      const heading = Math.atan2(-dz, dx)
-      const forward = ground(x + 0.05 * Math.cos(heading), z - 0.05 * Math.sin(heading))
-      const back = ground(x - 0.05 * Math.cos(heading), z + 0.05 * Math.sin(heading))
-      mesh.rotation.set(0, heading, Math.atan2(forward - back, 0.1), 'YXZ')
-      mesh.position.set(x, ground(x, z) + 0.011 + 0.002 * Math.sin(13 * t), z)
+  // 把 heading 转向 desired，角差限幅避免瞬间掉头。
+  function steer(s: Shrimp, desired: number, rate: number, dt: number) {
+    let diff = (desired - s.heading) % TWO_PI
+    if (diff > Math.PI) diff -= TWO_PI
+    if (diff < -Math.PI) diff += TWO_PI
+    s.heading += Math.max(-rate * dt, Math.min(rate * dt, diff))
+  }
+  function update(dt: number) {
+    for (const s of group) {
+      let speed = s.crawl
+      if (s.target && !s.target.eaten) {
+        // 朝食物转向，嘴到粮一近就停住，面对食物停留（啃食计时在 graze）。
+        const p: Pellet = s.target
+        steer(s, Math.atan2(-(p.z - s.position.z), p.x - s.position.x), 2.4, dt)
+        const distance = Math.hypot(p.x - s.position.x, p.z - s.position.z)
+        speed = distance > feed.shrimp.grabDistance + s.mouthOffset ? feed.shrimp.dartSpeed : 0
+      } else {
+        // 漫游：平滑噪声偏航，离锚点太远时缓缓回家。
+        s.heading +=
+          dt *
+          (0.5 * Math.sin(time.value * 0.37 + s.seed * 2.13) +
+            0.24 * Math.sin(time.value * 1.31 + s.seed * 5.9))
+        const homeDistance = Math.hypot(s.homeX - s.position.x, s.homeZ - s.position.z)
+        if (homeDistance > 0.4)
+          steer(s, Math.atan2(-(s.homeZ - s.position.z), s.homeX - s.position.x), 0.9, dt)
+        speed = s.crawl * (0.8 + 0.25 * Math.sin(time.value * 0.83 + s.seed))
+      }
+      const position = s.position
+      position.x = Math.max(-limitX, Math.min(limitX, position.x + Math.cos(s.heading) * speed * dt))
+      position.z = Math.max(-limitZ, Math.min(limitZ, position.z - Math.sin(s.heading) * speed * dt))
+      s.forwardX = Math.cos(s.heading)
+      s.forwardZ = -Math.sin(s.heading)
+      // 贴地行走并随坡度俯仰，与旧版一致。
+      const forward = ground(position.x + 0.05 * s.forwardX, position.z + 0.05 * s.forwardZ)
+      const back = ground(position.x - 0.05 * s.forwardX, position.z - 0.05 * s.forwardZ)
+      s.rotation.set(0, s.heading, Math.atan2(forward - back, 0.1), 'YXZ')
+      position.y = ground(position.x, position.z) + 0.011 + 0.002 * Math.sin(13 * time.value)
     }
   }
   return { setCount, update, all: () => group }

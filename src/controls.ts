@@ -1,6 +1,8 @@
 import * as THREE from 'three'
-import { dry, disturb, H } from './water/optics.ts'
+import { feed } from './config.ts'
+import { dry, disturb, H, RIM, W, D } from './water/optics.ts'
 import { dryViews, poseDryCamera } from './editor/camera.ts'
+import { createKnockFx } from './knockFx.ts'
 
 // 观察相机与指针输入。预设机位、缓动、触控手势和投喂长按都由这里持有，
 // main.js 只负责装配场景、渲染循环和模式编排。goal 数组是模块私有状态，
@@ -10,6 +12,8 @@ export function createControls({
   camera,
   editor,
   feeder,
+  room,
+  scare,
   notify,
   isPaused,
   unpause,
@@ -18,6 +22,8 @@ export function createControls({
   closePanels,
 }) {
   const clamp = THREE.MathUtils.clamp
+  // 敲缸的玻璃光效，随 move(dt) 每个绘制帧推进。
+  const knockFx = createKnockFx(room)
   const presets = [
     [0.502, 0.276, 0.938],
     [0, 0.046, 1.09],
@@ -84,6 +90,8 @@ export function createControls({
 
   // 返回是否仍在缓动，调用方据此决定是否继续绘制下一帧。
   function move(dt) {
+    // 玻璃光效与相机缓动同帧推进，暂停时也能播完余晖。
+    knockFx.update(dt)
     // 开始一笔后固定相机，避免视角切换的缓动把笔迹带偏。
     if (editor.painting) goal = [...current]
     let easing = false
@@ -130,14 +138,19 @@ export function createControls({
     clearTimeout(feedHold.delay)
     clearInterval(feedHold.timer)
     feedHold = null
+    // 投喂停止（松开/移出缸口/打断）：瓶口从倒粮姿态抬起回位。
+    feeder.hold(false)
     return triggered
   }
   function startFeedHold(e) {
     stopFeedHold()
     if (!feeder.active || !originOverOpening) return
+    // 按下即播放一次倾瓶动画；长按期间不重播，手保持收势直至松开。
+    feeder.pourAnim()
     feedHold = { pointerId: e.pointerId, latest: e, triggered: false, delay: 0, timer: 0 }
     feedHold.delay = window.setTimeout(() => {
-      if (!feedHold || !points.has(feedHold.pointerId) || moved || !originOverOpening) return
+      // 移动投喂点不取消长按：指针出缸口由 pourOnce 的命中检查兜底停投。
+      if (!feedHold || !points.has(feedHold.pointerId) || !originOverOpening) return
       const pourOnce = () => {
         if (!feedHold || !originOverOpening) return false
         const point = feedHold.latest
@@ -145,7 +158,8 @@ export function createControls({
           stopFeedHold()
           return false
         }
-        const success = feeder.pour(point)
+        // 连续投喂不重播动画，保持按下时的那次倾瓶。
+        const success = feeder.pour(point, false)
         if (success && isPaused()) unpause()
         if (!success) {
           stopFeedHold()
@@ -155,6 +169,8 @@ export function createControls({
       }
       if (!pourOnce()) return
       feedHold.triggered = true
+      // 进入连续投喂：瓶口摆到朝下的倒粮姿态并保持。
+      feeder.hold(true)
       notify('连续投喂中，松开停止')
       feedHold.timer = window.setInterval(pourOnce, POUR_INTERVAL)
     }, HOLD_DELAY)
@@ -191,12 +207,21 @@ export function createControls({
     points.set(e.pointerId, { x, y })
     if (feedHold?.pointerId === e.pointerId) feedHold.latest = e
     if (points.size === 2) {
+      stopFeedHold()
       let next = spread()
       goal[2] = clamp((goal[2] * next) / Math.max(1, pinch), 0.62, 2.7)
       pinch = next
       choose(-1)
     } else if (points.size === 1) {
       if (!moved && Math.hypot(x - origin[0], y - origin[1]) < 4) return
+      // 缸口上方的移动只挪投喂点，不转动视角；连续投喂跟随新位置。
+      if (feeder.active && feeder.hit(e)) {
+        moved = true
+        if (feedHold?.pointerId === e.pointerId) feedHold.latest = e
+        feeder.track(e)
+        return
+      }
+      // 移出缸口：手消失、投喂停止，拖动转为视角旋转。
       stopFeedHold()
       moved = true
       feeder.track(null)
@@ -217,7 +242,8 @@ export function createControls({
       Math.hypot(e.clientX - origin[0], e.clientY - origin[1]) < 4
     const continuous = stopFeedHold()
     if (feeder.active && click && !continuous) {
-      if (originOverOpening && feeder.pour(e) && isPaused()) unpause()
+      // 点击只补撒一份：倾瓶动画在按下时已播过，不重播。
+      if (originOverOpening && feeder.pour(e, false) && isPaused()) unpause()
     } else if (!editor.sculpt && click && !isPaused()) {
       const ray = new THREE.Raycaster()
       ray.setFromCamera(
@@ -227,11 +253,61 @@ export function createControls({
         } as THREE.Vector2,
         camera,
       )
+      // 水面点击：从缸口上方看进去触水。
+      let waterT = Infinity
       const hit = ray.ray.intersectPlane(
         new THREE.Plane(new THREE.Vector3(0, 1, 0), -H),
         new THREE.Vector3(),
       )
-      if (hit && Math.abs(hit.x) < 1.8 && Math.abs(hit.z) < 0.78) disturb(hit.x, hit.z, 0.018)
+      if (hit && Math.abs(hit.x) < W && Math.abs(hit.z) < D) waterT = ray.ray.origin.distanceTo(hit)
+      // 缸壁敲击：四片玻璃平面取最近的有效命中，比水面命中更近才算敲壁。
+      let wallT = Infinity
+      let wallX = 0,
+        wallY = 0,
+        wallZ = 0,
+        wallNX = 0,
+        wallNZ = 0
+      const planeT = (o: number, d: number, plane: number) => (d ? (plane - o) / d : Infinity)
+      for (const wall of [W, -W]) {
+        const t = planeT(ray.ray.origin.x, ray.ray.direction.x, wall)
+        if (t <= 0.001) continue
+        const y = ray.ray.origin.y + ray.ray.direction.y * t
+        const z = ray.ray.origin.z + ray.ray.direction.z * t
+        if (y < 0.02 || y > RIM - 0.02 || Math.abs(z) > D + 0.02) continue
+        if (t < wallT) {
+          wallT = t
+          wallX = wall
+          wallY = y
+          wallZ = z
+          wallNX = Math.sign(wall)
+          wallNZ = 0
+        }
+      }
+      for (const wall of [D, -D]) {
+        const t = planeT(ray.ray.origin.z, ray.ray.direction.z, wall)
+        if (t <= 0.001) continue
+        const y = ray.ray.origin.y + ray.ray.direction.y * t
+        const x = ray.ray.origin.x + ray.ray.direction.x * t
+        if (y < 0.02 || y > RIM - 0.02 || Math.abs(x) > W + 0.02) continue
+        if (t < wallT) {
+          wallT = t
+          wallX = x
+          wallY = y
+          wallZ = wall
+          wallNX = 0
+          wallNZ = Math.sign(wall)
+        }
+      }
+      if (wallT < waterT) {
+        // 敲缸壁：玻璃上荡开光圈，正上方水面泛起波纹，附近的鱼受惊四散。
+        const x = clamp(wallX, -(W - 0.04), W - 0.04)
+        const z = clamp(wallZ, -(D - 0.04), D - 0.04)
+        knockFx.hit(wallX, wallY, wallZ, wallNX, wallNZ)
+        disturb(x, z, feed.knock.rippleEnergy)
+        scare(x, z)
+      } else if (waterT < Infinity) {
+        disturb(hit!.x, hit!.z, 0.018)
+      }
     }
     points.delete(e.pointerId)
     if (feeder.active && !points.size) feeder.track(e.pointerType === 'touch' ? null : e)

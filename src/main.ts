@@ -138,6 +138,8 @@ async function start() {
     camera,
     editor,
     feeder,
+    room,
+    scare: fish.scare,
     notify,
     isPaused: () => paused,
     unpause: () => ui.pause(false),

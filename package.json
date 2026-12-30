@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test --import tsx tests/terrain.test.mjs tests/swimming.test.mjs tests/layers.test.mjs tests/drop.test.mjs tests/neon-model.test.mjs tests/modelRuntime.test.mjs tests/memory.test.mjs",
+    "test": "node --test --import tsx tests/terrain.test.mjs tests/swimming.test.mjs tests/layers.test.mjs tests/drop.test.mjs tests/graze.test.mjs tests/neon-model.test.mjs tests/modelRuntime.test.mjs tests/memory.test.mjs",
     "test:browser": "node tests/browser.mjs",
     "test:aquascape": "node tests/aquascape.mjs",
     "test:debug": "node tests/debug.mjs http://127.0.0.1:5173/",
