@@ -10,8 +10,7 @@ export function resetSeed(value = 78621) {
 export const rand = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
 export const rnd = (a: number, b: number) => a + (b - a) * rand()
 export const mul = (c: number[], x: number) => c.map((y) => y * x)
-export const mix = (a: number[], b: number[], t: number) =>
-  a.map((v, i) => v + (b[i] - v) * t)
+export const mix = (a: number[], b: number[], t: number) => a.map((v, i) => v + (b[i] - v) * t)
 
 // 把许多小物体合为一张索引网格，减少绘制调用。
 // info.x 是材质编号，0 砂面、1 岩石、2 碎砾、3 水草、4 鱼身、5 鱼鳍、6 眼睛、7 虾和食物，8 沉木。
@@ -47,15 +46,7 @@ export class Batch {
         if (i < nx && j < ny) this.quad(start + j * (nx + 1) + i, nx + 1, rev)
       }
   }
-  ellipsoid(
-    p: THREE.Vector3,
-    rx: number,
-    ry: number,
-    rz: number,
-    c: number[],
-    id: number,
-    steps = 10,
-  ) {
+  ellipsoid(p: THREE.Vector3, rx: number, ry: number, rz: number, c: number[], id: number, steps = 10) {
     this.grid(steps, Math.ceil(steps * 0.62), (s, t) => {
       let u = s * 6.283185,
         v = t * Math.PI
@@ -73,7 +64,7 @@ export class Batch {
       )
     })
   }
-  mesh(material: THREE.Material, scene?: THREE.Scene) {
+  mesh(material: THREE.Material, scene?: THREE.Object3D) {
     let geom = new THREE.BufferGeometry()
     for (const [key, array, sz] of [
       ['position', this.positions, 3],

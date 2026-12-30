@@ -25,7 +25,10 @@ function makeGuide() {
     [0.054, 0.068, 0xe0ffea],
     [0, 0.013, 0xffffff],
   ]) {
-    const ring = new THREE.Mesh(new THREE.RingGeometry(inner, outer, 48), new THREE.MeshBasicMaterial({ color }))
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(inner, outer, 48),
+      new THREE.MeshBasicMaterial({ color }),
+    )
     ring.rotation.x = -Math.PI / 2
     target.add(ring)
   }

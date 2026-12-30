@@ -17,7 +17,7 @@
 
 已有房间与水族箱、清水折射、水面交互、鱼群避障和进食、虾、干缸造景、六层底床、实体表层颗粒、三档随机撒石、两类造景素材、导入导出及撤销。存档格式为 v2，浏览器键保留 `aquarium.layout.v1`。载入 v1 时按原高度和材质转换为单层，补充可编辑石子。已有 v2 石子原样保留。
 
-霓虹灯鱼使用 `assets/fish/neon.glb`，由用户提供的高模减至约 1.5 万三角面。[模型处理脚本](scripts/optimize_neon_fish.py) 已将鱼头对正 +X，导出时带有独立口腔、`MouthOpen` 形态键和七节可动脊椎。鱼身保留贴图并加入轻微补光，尾鳍、背鳍和臀鳍使用半透明材质。[neonFish.js](src/fish/neonFish.js) 为每条鱼独立驱动摆尾、转弯和进食开合。默认锦鲤沿用程序生成的游动和花色，放入 `assets/fish/koi.glb` 后由自定义模型接管。旧存档里的 `gold`、`tancho` 和 `tricolor` 数量会合并到 `koi`，布局格式仍为 v2。
+霓虹灯鱼使用 `assets/fish/neon.glb`，由用户提供的高模减至约 1.5 万三角面。[模型处理脚本](scripts/optimize_neon_fish.py) 已将鱼头对正 +X，导出时带有独立口腔、`MouthOpen` 形态键和七节可动脊椎。鱼身保留贴图并加入轻微补光，尾鳍、背鳍和臀鳍使用半透明材质。[neonFish.js](src/fish/neonFish.ts) 为每条鱼独立驱动摆尾、转弯和进食开合。默认锦鲤沿用程序生成的游动和花色，放入 `assets/fish/koi.glb` 后由自定义模型接管。旧存档里的 `gold`、`tancho` 和 `tricolor` 数量会合并到 `koi`，布局格式仍为 v2。
 
 Blender 导出的鱼模型放入 `assets/fish/<species-id>.glb`，例如 `assets/fish/koi.glb`。Vite 会自动发现目录里的已知鱼种文件，无需改加载代码。在 Blender 中让鱼头朝 +X、背部朝 +Z，勾选 +Y Up，导出包含默认贴图的 GLB。游戏自动按物种目录中的体长缩放。`Swim`、`Idle` 或 `Loop` 动画会循环播放。可额外在 `assets/fish/<species-id>/<material-name>/<pattern-name>.png` 添加个体花色，同一花色名下可包含身体和鱼鳍的多张贴图。鱼种和存档仍使用统一的物种 ID，旧锦鲤色型会并入 `koi`。
 

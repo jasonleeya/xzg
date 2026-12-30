@@ -10,7 +10,11 @@ export const dryViews: [number, number, number][] = [
 ]
 const corner = new Vector3()
 // 机位参数 [方位角, 俯仰角, 缩放]，与 controls.js 的 presets 同一格式。
-export function poseDryCamera(camera: PerspectiveCamera, canvas: HTMLCanvasElement, [az, el, zoom]: number[]) {
+export function poseDryCamera(
+  camera: PerspectiveCamera,
+  canvas: HTMLCanvasElement,
+  [az, el, zoom]: number[],
+) {
   const dist = 15.5
   const center = RIM / 2
   const sin = Math.sin,

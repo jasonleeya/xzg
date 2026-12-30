@@ -7,10 +7,10 @@ export default defineConfig({
   base: './',
   server: { host: '127.0.0.1', port: Number(process.env.PORT || 5173), strictPort: true },
   preview: { host: '127.0.0.1', port: 4173, strictPort: false },
+  // 发布产物默认压缩混淆：变量名缩短、注释移除。源码保持可读。
   build: {
     target: 'es2022',
-    minify: false,
-    rolldownOptions: { output: { keepNames: true } },
+    minify: true,
   },
   plugins: [
     aquariumIcons(),

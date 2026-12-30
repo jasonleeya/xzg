@@ -370,7 +370,11 @@ export function createEditor({ history, canvas, camera, pickSurface, notify, onP
       }
       history.begin()
       canvas.setPointerCapture(event.pointerId)
-      stroke = { id: event.pointerId, prev: null, plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), -point.y) }
+      stroke = {
+        id: event.pointerId,
+        prev: null,
+        plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), -point.y),
+      }
       if (page === 'sand' && ['spread', 'strip'].includes(brush)) {
         stroke.before = history.state.layers[history.state.active].depth.slice()
       }

@@ -12,7 +12,7 @@
     "test:aquascape": "node tests/aquascape.mjs",
     "test:debug": "node tests/debug.mjs http://127.0.0.1:5173/",
     "test:editor": "node tests/editor.mjs",
-    "format": "prettier --write src scripts tests index.html package.json vite.config.js",
+    "format": "prettier --write src scripts tests index.html package.json vite.config.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

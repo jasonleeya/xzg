@@ -214,7 +214,12 @@ test('深水和静止时不会反复发同心圆，靠近水面或移动后产�
 })
 test('新水波不会立即覆盖仍在扩散的水波', () => {
   assert.equal(ripples.value.length, RIPPLE_CAPACITY)
-  const events = Array.from({ length: 8 }, (_, i) => ({ x: 10 + i, z: -i, energy: 0.01, at: 100 + i * 0.1 }))
+  const events = Array.from({ length: 8 }, (_, i) => ({
+    x: 10 + i,
+    z: -i,
+    energy: 0.01,
+    at: 100 + i * 0.1,
+  }))
   for (const event of events) disturb(event.x, event.z, event.energy, event.at)
   for (const event of events) {
     assert(ripples.value.some((wave) => wave.x === event.x && wave.y === event.z))

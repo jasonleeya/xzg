@@ -30,8 +30,7 @@ export function attachFishAttributes<T extends object>(
 ): T & FishWithAttributes & { satiety: number } {
   const state = fish as FishWithAttributes
   const previous = state.satiety
-  const attributes =
-    state.attributes && typeof state.attributes === 'object' ? state.attributes : {}
+  const attributes = state.attributes && typeof state.attributes === 'object' ? state.attributes : {}
   state.attributes = Object.assign({}, DEFAULT_FISH_ATTRIBUTES, attributes, initial)
   if (Number.isFinite(previous) && !Number.isFinite(attributes.satiety))
     state.attributes.satiety = previous

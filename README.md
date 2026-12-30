@@ -76,7 +76,8 @@ npm run dev
 | ------------------------ | ------------------------------------------------------------------------------------- |
 | `npm run build`          | 生成 `dist/index.html`、`dist/assets/` 和 `dist/LICENSES.txt`                         |
 | `npm run preview`        | 预览上次构建，默认地址为 [127.0.0.1:4173](http://127.0.0.1:4173/)，实际端口以终端为准 |
-| `npm test`               | 测试笔刷、存档、分层、涟漪、模型实例化、进食、避让和 64 条鱼的边界                    |
+| `npm test`               | 测试笔刷、存档、分层、涟漪、模型实例化、进食、避让和 64 条鱼的边界（经 tsx 运行 TS 源码） |
+| `npm run typecheck`      | 使用 tsc 检查 src 下的 TypeScript 类型                                                 |
 | `npm run test:browser`   | 测试同源资源加载、观察模式、光学、投喂和移动布局                                      |
 | `npm run test:editor`    | 测试造景、存档、导入导出和触屏操作                                                    |
 | `npm run test:aquascape` | 测试逐粒撒石、分层、沉木、水草阶段和逐颗投喂                                          |
@@ -97,20 +98,20 @@ node compare.mjs http://127.0.0.1:5173/ dist/Optics.jpg
 
 ## 文件说明
 
-- src/editor/terrain.js 管理砂床网格与笔刷，state.js 管理历史和存档，controller.js 连接面板事件与场景，camera.js 计算干缸机位，editor.css 定义布局。
-- src/aquascape/habitat.js 从当前石块和水草网格生成鱼能感知的高度图。src/fish/swimming.js 处理方向、速度、鱼群、障碍和投喂决策。
-- src/editor/layers.js 计算各层厚度，src/aquascape/bed.js 生成剖面，src/editor/catalog.js 与 panels.js 提供素材列表和控件。src/aquascape/pebbles.js 使用实例化圆石，src/aquascape/driftwood.js 生成沉木枝干。
-- src/feeder/controller.js 管理投喂模式、缸口标记与空中颗粒，bottle.js 加载手部模型并构建饲料瓶，drop.js 计算缸口命中和下落轨迹。
-- src/fish/feeding.js 管理颗粒漂浮、下沉、视线检测、饱食度和摄食间隔。src/fish/fishMouth.js 检查鱼唇与颗粒的接触，src/debug/panel.js 提供开发调试面板。
-- src/hints.js 和 src/hints.css 统一显示观察、投喂和造景提示。src/resources.js 引入贴图、手部模型和图标，scripts/icons.mjs 为 Vite 提供图标。
-- src/fish/shrimp.js 生成底栖虾的模型和沿砂面移动的轨迹。
-- src/fish/fishSpecies.js 维护物种列表，src/fish/fishAssets.js 自动发现 assets/fish 中的 GLB，src/fish/modelRuntime.js 为每条鱼实例化模型和动画。
-- src/main.js 装配场景与渲染循环，编排投喂等模式，并设置画质上限。
-- src/controls.js 持有预设机位、缓动、指针触控手势和投喂长按。
-- src/ui.js 管理暂停、水体设置面板、隐藏模式、全屏和快捷键。
-- src/water/optics.js 计算各入射面的视深、菲涅尔反射、水面高度、涟漪、折射偏移和缸内反射。相对的玻璃共用渲染缓冲，同一帧最多分别渲染两个侧壁方向和一个水面方向。
-- src/water/materials.js 提供水下着色、静态造景阴影、基于水程的颜色衰减以及近似焦散。src/room.js 构建桌子、缸边、底垫和房间投影。
-- src/aquascape/garden.js 生成砂床、碎石、主石、茎草和前景植株。src/geometry.js 把几何数据合批。src/fish/fish.js 生成鱼体、眼睛与鱼鳍，同步游动姿态和投喂。src/water/particles.js 负责气泡与微粒。
+- src/editor/terrain.ts 管理砂床网格与笔刷，state.js 管理历史和存档，controller.js 连接面板事件与场景，camera.js 计算干缸机位，editor.css 定义布局。
+- src/aquascape/habitat.ts 从当前石块和水草网格生成鱼能感知的高度图。src/fish/swimming.ts 处理方向、速度、鱼群、障碍和投喂决策。
+- src/editor/layers.ts 计算各层厚度，src/aquascape/bed.ts 生成剖面，src/editor/catalog.ts 与 panels.js 提供素材列表和控件。src/aquascape/pebbles.ts 使用实例化圆石，src/aquascape/driftwood.ts 生成沉木枝干。
+- src/feeder/controller.ts 管理投喂模式、缸口标记与空中颗粒，bottle.js 加载手部模型并构建饲料瓶，drop.js 计算缸口命中和下落轨迹。
+- src/fish/feeding.ts 管理颗粒漂浮、下沉、视线检测、饱食度和摄食间隔。src/fish/fishMouth.ts 检查鱼唇与颗粒的接触，src/debug/panel.ts 提供开发调试面板。
+- src/hints.ts 和 src/hints.css 统一显示观察、投喂和造景提示。src/resources.ts 引入贴图、手部模型和图标，scripts/icons.mjs 为 Vite 提供图标。
+- src/fish/shrimp.ts 生成底栖虾的模型和沿砂面移动的轨迹。
+- src/fish/fishSpecies.ts 维护物种列表，src/fish/fishAssets.ts 自动发现 assets/fish 中的 GLB，src/fish/modelRuntime.ts 为每条鱼实例化模型和动画。
+- src/main.ts 装配场景与渲染循环，编排投喂等模式，并设置画质上限。
+- src/controls.ts 持有预设机位、缓动、指针触控手势和投喂长按。
+- src/ui.ts 管理暂停、水体设置面板、隐藏模式、全屏和快捷键。
+- src/water/optics.ts 计算各入射面的视深、菲涅尔反射、水面高度、涟漪、折射偏移和缸内反射。相对的玻璃共用渲染缓冲，同一帧最多分别渲染两个侧壁方向和一个水面方向。
+- src/water/materials.ts 提供水下着色、静态造景阴影、基于水程的颜色衰减以及近似焦散。src/room.ts 构建桌子、缸边、底垫和房间投影。
+- src/aquascape/garden.ts 生成砂床、碎石、主石、茎草和前景植株。src/geometry.ts 把几何数据合批。src/fish/fish.ts 生成鱼体、眼睛与鱼鳍，同步游动姿态和投喂。src/water/particles.ts 负责气泡与微粒。
 
 ## 光学验证与边界
 

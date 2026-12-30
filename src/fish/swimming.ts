@@ -249,13 +249,7 @@ function encounter(
   const pressure = 1 - Math.sqrt(miss) / gap
   return (approach > 0 ? 1 : 0.16) * pressure * pressure * (1 - 0.43 * time)
 }
-function traffic(
-  fish: Swimmer,
-  dx: number,
-  dz: number,
-  speed: number,
-  pitch: number,
-) {
+function traffic(fish: Swimmer, dx: number, dz: number, speed: number, pitch: number) {
   const vx = dx * speed * cos(pitch),
     vz = dz * speed * cos(pitch),
     vy = speed * sin(pitch)
@@ -270,7 +264,16 @@ function traffic(
     const squaredSpeed = ux * ux + uy * uy + uz * uz + 0.00001
     const gap = 0.36 * (fish.size + other.size) + 0.051
     const front = encounter(rx, ry, rz, ux, uy, uz, squaredSpeed, gap)
-    const middle = encounter(fish.x - other.x, ry, fish.z - other.z, ux, uy, uz, squaredSpeed, gap * 1.15)
+    const middle = encounter(
+      fish.x - other.x,
+      ry,
+      fish.z - other.z,
+      ux,
+      uy,
+      uz,
+      squaredSpeed,
+      gap * 1.15,
+    )
     cost += max(front, middle)
   }
   return cost
@@ -458,7 +461,13 @@ function advance(fish: Swimmer, dt: number, habitat: HabitatMap) {
   // 漂浮和落底目标仍保持快速俯身，确保嘴尖能及时接触颗粒。
   const pitchRate = fish.meal ? (fish.meal.state === 'sinking' ? 8 : 12) : 4
   fish.pitch = blend(fish.pitch, fish.desiredPitch, 1 - Math.exp(-dt * pitchRate))
-  const speedRate = fish.meal ? (fish.speed > fish.desiredSpeed ? 5.5 : 8) : fish.speed > fish.desiredSpeed ? 3.8 : 2.1
+  const speedRate = fish.meal
+    ? fish.speed > fish.desiredSpeed
+      ? 5.5
+      : 8
+    : fish.speed > fish.desiredSpeed
+      ? 3.8
+      : 2.1
   fish.speed = blend(fish.speed, fish.desiredSpeed, 1 - Math.exp(-dt * speedRate))
   fish.yaw = wrap(fish.yaw + dt * fish.turn)
   const dx = cos(fish.yaw),
@@ -501,7 +510,10 @@ function advance(fish: Swimmer, dt: number, habitat: HabitatMap) {
     fish.blockedFor = 0
   }
   fish.phase +=
-    dt * ((fish.small ? 5.4 : 3.1) + ((fish.small ? 11.6 : 6.7) * fish.speed) / fish.cruise + 1.54 * abs(fish.turn))
+    dt *
+    ((fish.small ? 5.4 : 3.1) +
+      ((fish.small ? 11.6 : 6.7) * fish.speed) / fish.cruise +
+      1.54 * abs(fish.turn))
 }
 
 // 每组鱼单独计时，换组或清空后原来的记录可自动回收。

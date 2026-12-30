@@ -85,7 +85,12 @@ function fishBody(pattern: number, small: boolean) {
       : pattern === 2
         ? cream
         : orange
-  function membrane(n: number, m: number, gen: (u: number, v: number) => THREE.Vector3, base: number[] = fin) {
+  function membrane(
+    n: number,
+    m: number,
+    gen: (u: number, v: number) => THREE.Vector3,
+    base: number[] = fin,
+  ) {
     b.grid(n, m, (u, v) => {
       const p = gen(u, v)
       let c = mix(base, small ? [0.63, 0.78, 0.77] : [1.1, 0.91, 0.58], pow(u, 1.9) * 0.81)

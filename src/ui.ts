@@ -86,7 +86,10 @@ export function createUi({
     if (
       e.code === 'Space' &&
       (e.target as HTMLElement).tagName !== 'INPUT' &&
-      !((e.target as HTMLElement).tagName === 'BUTTON' && (e.target as HTMLElement).matches(':focus-visible'))
+      !(
+        (e.target as HTMLElement).tagName === 'BUTTON' &&
+        (e.target as HTMLElement).matches(':focus-visible')
+      )
     ) {
       e.preventDefault()
       pause(!isPaused())

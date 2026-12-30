@@ -27,7 +27,10 @@ export function initialLayout() {
     life: Object.fromEntries(species.map(({ id }) => [id, id === 'koi' ? 7 : id === 'neon' ? 12 : 0])),
   }
 }
-export function serialize(state: { heights: Float32Array; layers: { material: number; depth: Float32Array }[] }) {
+export function serialize(state: {
+  heights: Float32Array
+  layers: { material: number; depth: Float32Array }[]
+}) {
   return JSON.stringify({
     ...state,
     heights: Array.from(state.heights, (h) => Math.round(h * 100000) / 100000),

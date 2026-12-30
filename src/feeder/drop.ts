@@ -23,7 +23,10 @@ export function openingHit(
   if (Math.abs(x) > 1 || Math.abs(y) > 1) return null
   const ray = new THREE.Raycaster()
   ray.setFromCamera({ x, y } as THREE.Vector2, camera)
-  const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -RIM), new THREE.Vector3())
+  const hit = ray.ray.intersectPlane(
+    new THREE.Plane(new THREE.Vector3(0, 1, 0), -RIM),
+    new THREE.Vector3(),
+  )
   if (!hit || Math.abs(hit.x) >= W || Math.abs(hit.z) >= D) return null
   return hit
 }

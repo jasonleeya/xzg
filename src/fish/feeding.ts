@@ -119,7 +119,10 @@ function visible(fish: Swimmer, pellet: Pellet, habitat: HabitatMap) {
   const surface = habitat.surface ?? habitat.floor
   for (let i = 1; i < 8; i++) {
     const k = i / 8
-    if (surface(fish.x + k * (pellet.x - fish.x), fish.z + k * (pellet.z - fish.z)) > fish.y + k * (pellet.y - fish.y)) {
+    if (
+      surface(fish.x + k * (pellet.x - fish.x), fish.z + k * (pellet.z - fish.z)) >
+      fish.y + k * (pellet.y - fish.y)
+    ) {
       // 落在石面上的颗粒从侧面会被硬景遮挡，但鱼在上方时应能看到
       // 石面并俯身靠近。这样不会让鱼从石头内部穿过去，只放宽发现条件。
       if (pellet.state !== 'resting' || fish.y <= pellet.y + 0.08) return false
@@ -223,7 +226,8 @@ export function createFeeding() {
       fish.chase += dt
       const chaseLimit = pellet.state === 'resting' ? 20 : 10
       const nearRestingTarget =
-        pellet.state === 'resting' && hypot(pellet.x - fish.x, pellet.z - fish.z) < 0.5 + 0.35 * fish.size
+        pellet.state === 'resting' &&
+        hypot(pellet.x - fish.x, pellet.z - fish.z) < 0.5 + 0.35 * fish.size
       if (
         expired(pellet) ||
         fish.chase > chaseLimit ||
@@ -248,7 +252,10 @@ export function createFeeding() {
         // 保留颗粒最后的位置用于吞入口腔的动画，已吃掉的颗粒不再参与漂移或追逐。
         fish.swallowFrom = pellet
         fish.biteLock = MIN_BITE_INTERVAL
-        fish.digest = max(MIN_BITE_INTERVAL, settings.digest * (1 + (4 / 9) * Math.abs(sin(fish.seed * 2))))
+        fish.digest = max(
+          MIN_BITE_INTERVAL,
+          settings.digest * (1 + (4 / 9) * Math.abs(sin(fish.seed * 2))),
+        )
         fish.feedPause = fish.digest
         // 吞咽后滑开，在下一次饥饿前不再锁定饲料。
         fish.course = fish.yaw + (cos(fish.seed) > 0 ? 0.94 : -0.94)

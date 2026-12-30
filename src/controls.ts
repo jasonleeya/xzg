@@ -227,7 +227,10 @@ export function createControls({
         } as THREE.Vector2,
         camera,
       )
-      const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -H), new THREE.Vector3())
+      const hit = ray.ray.intersectPlane(
+        new THREE.Plane(new THREE.Vector3(0, 1, 0), -H),
+        new THREE.Vector3(),
+      )
       if (hit && Math.abs(hit.x) < 1.8 && Math.abs(hit.z) < 0.78) disturb(hit.x, hit.z, 0.018)
     }
     points.delete(e.pointerId)

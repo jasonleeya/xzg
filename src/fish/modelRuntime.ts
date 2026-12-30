@@ -35,7 +35,10 @@ export interface BoundFish {
 }
 
 // 骨骼和形态键先改变顶点，再让各个缸面对鱼和饲料做相同的折射校正。
-export function applyFishRefraction(material: THREE.Material, { pane, planeOffset, optics, dry }: RefractionUniforms) {
+export function applyFishRefraction(
+  material: THREE.Material,
+  { pane, planeOffset, optics, dry }: RefractionUniforms,
+) {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { pane, planeOffset, optics, dry })
     shader.vertexShader =

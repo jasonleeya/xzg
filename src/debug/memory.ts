@@ -31,11 +31,7 @@ export function createMemorySampler({
 
     try {
       const memory = readSource()
-      if (
-        memory &&
-        Number.isFinite(memory.usedJSHeapSize) &&
-        Number.isFinite(memory.jsHeapSizeLimit)
-      ) {
+      if (memory && Number.isFinite(memory.usedJSHeapSize) && Number.isFinite(memory.jsHeapSizeLimit)) {
         snapshot = {
           available: true,
           used: memory.usedJSHeapSize / BYTES_PER_MIB,

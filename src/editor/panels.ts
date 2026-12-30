@@ -129,7 +129,9 @@ export function panels({ history, change, notify, chooseBrush, setOrbit }) {
   for (const btn of document.querySelectorAll('[data-stage]') as NodeListOf<FlexibleElement>) {
     btn.onclick = () => {
       stage = Number(btn.dataset.stage)
-      document.querySelectorAll('[data-stage]').forEach((b) => (b as FlexibleElement).setAttribute('aria-pressed', String(b === btn)))
+      document
+        .querySelectorAll('[data-stage]')
+        .forEach((b) => (b as FlexibleElement).setAttribute('aria-pressed', String(b === btn)))
       setOrbit(false)
     }
   }
