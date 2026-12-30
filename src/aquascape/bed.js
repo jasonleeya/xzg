@@ -1,8 +1,8 @@
 import * as T from 'three'
 import { makeGranules } from './granules.js'
-import { Batch, V, mix } from './geometry.js'
-import { COLS, ROWS, baseHeight, cellIndex } from './editor/terrain.js'
-import { BASE, MAX_LAYERS } from './editor/layers.js'
+import { Batch, V, mix } from '../geometry.js'
+import { COLS, ROWS, baseHeight, cellIndex } from '../editor/terrain.js'
+import { BASE, MAX_LAYERS } from '../editor/layers.js'
 
 // 顶面只有一张网格。每层在玻璃边另有四个独立剖面，边缘顶点和顶面一一对应。
 export function makeBed(scene, material, shade) {

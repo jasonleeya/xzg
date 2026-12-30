@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { W, D, H, RIM } from '../optics.js'
+import { W, D, H, RIM } from '../water/optics.js'
 
 // 对准缸口所在平面。即使视线能穿过侧壁看到水，也不能从缸底或侧面投喂。
 export function openingHit(camera, rect, pointer) {

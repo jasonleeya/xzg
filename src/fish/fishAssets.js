@@ -3,12 +3,12 @@ import { speciesById } from './fishSpecies.js'
 import { measureFish } from './modelRuntime.js'
 
 // Vite 在开发和构建时扫描同一目录。文件名即存档里的物种 ID。
-const files = import.meta.glob('../assets/fish/*.glb', {
+const files = import.meta.glob('../../assets/fish/*.glb', {
   eager: true,
   query: '?url',
   import: 'default',
 })
-const textureFiles = import.meta.glob('../assets/fish/*/*/*.png', {
+const textureFiles = import.meta.glob('../../assets/fish/*/*/*.png', {
   eager: true,
   query: '?url',
   import: 'default',

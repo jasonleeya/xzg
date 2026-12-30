@@ -1,11 +1,11 @@
 import * as T from 'three'
 import { buildHabitat } from './habitat.js'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
-import { Batch, V, rand, rnd, mul, mix, resetSeed } from './geometry.js'
+import { Batch, V, rand, rnd, mul, mix, resetSeed } from '../geometry.js'
 import { makeBed } from './bed.js'
 import { makePebbles } from './pebbles.js'
 import { driftwood } from './driftwood.js'
-import { baseHeight as bed, heightAt } from './editor/terrain.js'
+import { baseHeight as bed, heightAt } from '../editor/terrain.js'
 const { sin, cos, abs, max, min, exp, pow } = Math
 const rocks = [
   [-1.14, -0.23, 0.43, 1.06, 0.4, 0.29],

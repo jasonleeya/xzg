@@ -1,5 +1,5 @@
 import { Vector3 } from 'three'
-import { W, D, RIM } from '../optics.js'
+import { W, D, RIM } from '../water/optics.js'
 
 // 编辑的正面和侧面保留很小的俯角，既能看砂层剖面，也能点中上表面。
 export const dryViews = [

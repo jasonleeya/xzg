@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import { speciesById } from './fishSpecies.js'
 import { animateNeonFish, lightNeonMaterial, supportsNeonRig } from './neonFish.js'
-import { bend } from './optics.js'
+import { bend } from '../water/optics.js'
 
 // 骨骼和形态键先改变顶点，再让各个缸面对鱼和饲料做相同的折射校正。
 export function applyFishRefraction(material, { pane, planeOffset, optics, dry }) {

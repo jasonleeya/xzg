@@ -1,5 +1,5 @@
-import { HALF_WIDTH, HALF_DEPTH } from './editor/terrain.js'
-import { H } from './optics.js'
+import { HALF_WIDTH, HALF_DEPTH } from '../editor/terrain.js'
+import { H } from '../water/optics.js'
 import { attachFishAttributes } from './fishAttributes.js'
 
 const { cos, sin, abs, atan2, min, max, PI, hypot } = Math

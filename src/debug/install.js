@@ -1,4 +1,4 @@
-import { defaults, setSatiety, clearCooldown } from '../feeding.js'
+import { defaults, setSatiety, clearCooldown } from '../fish/feeding.js'
 import { createDebugPanel } from './panel.js'
 import bug from '@phosphor-icons/core/regular/bug.svg?raw'
 

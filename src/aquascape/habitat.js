@@ -7,7 +7,7 @@ import {
   HALF_DEPTH,
   heightAt,
   cellIndex,
-} from './editor/terrain.js'
+} from '../editor/terrain.js'
 
 // 将当前造景从正上方投影到和底砂同分辨率的网格。
 // 石面是硬边界，水草只增加穿行代价。静态造景更新后才需要重算。

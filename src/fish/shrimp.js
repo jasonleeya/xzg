@@ -1,6 +1,6 @@
 import * as T from 'three'
-import { Batch, V, mul } from './geometry.js'
-import { time } from './optics.js'
+import { Batch, V, mul } from '../geometry.js'
+import { time } from '../water/optics.js'
 
 // 底栖虾使用独立的运动方式。分段腹部、尾扇、步足和触须都由几何体构成。
 function buildShrimp() {

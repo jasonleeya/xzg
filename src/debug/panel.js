@@ -1,6 +1,6 @@
 import './panel.css'
 import { species } from '../editor/state.js'
-import { MIN_BITE_INTERVAL } from '../feeding.js'
+import { MIN_BITE_INTERVAL } from '../fish/feeding.js'
 import { createMemorySampler } from './memory.js'
 
 const parameters = [

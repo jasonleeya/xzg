@@ -2,7 +2,7 @@ import { makeHeights, MIN_HEIGHT, MAX_HEIGHT } from './terrain.js'
 
 import { catalog, initialPebbles, MAX_PEBBLES } from './catalog.js'
 import { baseLayer, materials, BASE, MAX_LAYERS, maxDepth } from './layers.js'
-import { livestockSpecies } from '../fishSpecies.js'
+import { livestockSpecies } from '../fish/fishSpecies.js'
 
 // 一个生物物种只对应一个种群计数，锦鲤花色由模型贴图方案表达。
 export const species = livestockSpecies

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { environment, uniforms, W, D, RIM, H } from './optics.js'
+import { environment, uniforms, W, D, RIM, H } from './water/optics.js'
 const vertexShader = `
 varying vec3 vPos,vNormal;
 void main(){

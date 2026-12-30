@@ -98,17 +98,17 @@ node compare.mjs http://127.0.0.1:5173/ dist/Optics.jpg
 ## 文件说明
 
 - src/editor/terrain.js 管理砂床网格与笔刷，state.js 管理历史和存档，controller.js 连接面板事件与场景，camera.js 计算干缸机位，editor.css 定义布局。
-- src/habitat.js 从当前石块和水草网格生成鱼能感知的高度图。src/swimming.js 处理方向、速度、鱼群、障碍和投喂决策。
-- src/editor/layers.js 计算各层厚度，src/bed.js 生成剖面，src/editor/catalog.js 与 panels.js 提供素材列表和控件。src/pebbles.js 使用实例化圆石，src/driftwood.js 生成沉木枝干。
+- src/aquascape/habitat.js 从当前石块和水草网格生成鱼能感知的高度图。src/fish/swimming.js 处理方向、速度、鱼群、障碍和投喂决策。
+- src/editor/layers.js 计算各层厚度，src/aquascape/bed.js 生成剖面，src/editor/catalog.js 与 panels.js 提供素材列表和控件。src/aquascape/pebbles.js 使用实例化圆石，src/aquascape/driftwood.js 生成沉木枝干。
 - src/feeder/controller.js 管理投喂模式、缸口标记与空中颗粒，bottle.js 加载手部模型并构建饲料瓶，drop.js 计算缸口命中和下落轨迹。
-- src/feeding.js 管理颗粒漂浮、下沉、视线检测、饱食度和摄食间隔。src/fishMouth.js 检查鱼唇与颗粒的接触，src/debug/panel.js 提供开发调试面板。
+- src/fish/feeding.js 管理颗粒漂浮、下沉、视线检测、饱食度和摄食间隔。src/fish/fishMouth.js 检查鱼唇与颗粒的接触，src/debug/panel.js 提供开发调试面板。
 - src/hints.js 和 src/hints.css 统一显示观察、投喂和造景提示。src/resources.js 引入贴图、手部模型和图标，scripts/icons.mjs 为 Vite 提供图标。
-- src/shrimp.js 生成底栖虾的模型和沿砂面移动的轨迹。
-- src/fishSpecies.js 维护物种列表，src/fishAssets.js 自动发现 assets/fish 中的 GLB，src/modelRuntime.js 为每条鱼实例化模型和动画。
+- src/fish/shrimp.js 生成底栖虾的模型和沿砂面移动的轨迹。
+- src/fish/fishSpecies.js 维护物种列表，src/fish/fishAssets.js 自动发现 assets/fish 中的 GLB，src/fish/modelRuntime.js 为每条鱼实例化模型和动画。
 - src/main.js 管理相机、触摸和鼠标输入、暂停、画质上限和渲染顺序。
-- src/optics.js 计算各入射面的视深、菲涅尔反射、水面高度、涟漪、折射偏移和缸内反射。相对的玻璃共用渲染缓冲，同一帧最多分别渲染两个侧壁方向和一个水面方向。
-- src/materials.js 提供水下着色、静态造景阴影、基于水程的颜色衰减以及近似焦散。src/room.js 构建桌子、缸边、底垫和房间投影。
-- src/garden.js 生成砂床、碎石、主石、茎草和前景植株。src/geometry.js 把几何数据合批。src/fish.js 生成鱼体、眼睛与鱼鳍，同步游动姿态和投喂。src/particles.js 负责气泡与微粒。
+- src/water/optics.js 计算各入射面的视深、菲涅尔反射、水面高度、涟漪、折射偏移和缸内反射。相对的玻璃共用渲染缓冲，同一帧最多分别渲染两个侧壁方向和一个水面方向。
+- src/water/materials.js 提供水下着色、静态造景阴影、基于水程的颜色衰减以及近似焦散。src/room.js 构建桌子、缸边、底垫和房间投影。
+- src/aquascape/garden.js 生成砂床、碎石、主石、茎草和前景植株。src/geometry.js 把几何数据合批。src/fish/fish.js 生成鱼体、眼睛与鱼鳍，同步游动姿态和投喂。src/water/particles.js 负责气泡与微粒。
 
 ## 光学验证与边界
 

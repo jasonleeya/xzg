@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { rnd } from './geometry.js'
+import { rnd } from '../geometry.js'
 import { bend } from './optics.js'
 export function makeParticles(scene, shared) {
   const buffer = new T.BufferGeometry(),

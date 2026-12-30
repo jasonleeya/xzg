@@ -1,6 +1,6 @@
 import * as T from 'three'
-import { W, D, H, RIM, disturb } from '../optics.js'
-import { ration, MAX_PELLETS, PELLET_RADIUS } from '../feeding.js'
+import { W, D, H, RIM, disturb } from '../water/optics.js'
+import { ration, MAX_PELLETS, PELLET_RADIUS } from '../fish/feeding.js'
 import { openingHit, release, fall } from './drop.js'
 import { makeBottle } from './bottle.js'
 import { feedingHints, observationHints } from '../hints.js'

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
-import { COLS, ROWS, HALF_WIDTH, HALF_DEPTH, cellIndex, heightAt } from './editor/terrain.js'
+import { COLS, ROWS, HALF_WIDTH, HALF_DEPTH, cellIndex, heightAt } from '../editor/terrain.js'
 
 // 每种材料最多一次绘制。只生成露在表面的部分，底下仍由原有剖面网格封住。
 // step 为粒心平均间隔，height 是相对间隔的高度。色值使用线性空间。

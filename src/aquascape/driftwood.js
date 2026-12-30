@@ -1,6 +1,6 @@
 import { CatmullRomCurve3 } from 'three'
-import { V, rnd, mul } from './geometry.js'
-import { baseHeight } from './editor/terrain.js'
+import { V, rnd, mul } from '../geometry.js'
+import { baseHeight } from '../editor/terrain.js'
 
 // 四种主干的控制点均以根部为局部原点。细枝沿主干分叉并逐渐收尖。
 const trunks = [

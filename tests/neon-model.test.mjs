@@ -3,11 +3,11 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { MeshBasicMaterial, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { createBoundFish, measureFish } from '../src/modelRuntime.js'
-import { swallowedPosition } from '../src/neonFish.js'
-import { createSwimmer, stepSchool } from '../src/swimming.js'
-import { createFeeding, ration, SWALLOW_TIME } from '../src/feeding.js'
-import { mouth, faceRotation } from '../src/fishMouth.js'
+import { createBoundFish, measureFish } from '../src/fish/modelRuntime.js'
+import { swallowedPosition } from '../src/fish/neonFish.js'
+import { createSwimmer, stepSchool } from '../src/fish/swimming.js'
+import { createFeeding, ration, SWALLOW_TIME } from '../src/fish/feeding.js'
+import { mouth, faceRotation } from '../src/fish/fishMouth.js'
 
 const bytes = await readFile(new URL('../assets/fish/neon.glb', import.meta.url))
 const jsonLength = bytes.readUInt32LE(12)

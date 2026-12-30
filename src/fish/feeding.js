@@ -1,4 +1,4 @@
-import { W, D, H } from './optics.js'
+import { W, D, H } from '../water/optics.js'
 import { touchesLips } from './fishMouth.js'
 import { readFishAttribute, writeFishAttribute } from './fishAttributes.js'
 export { mouth } from './fishMouth.js'

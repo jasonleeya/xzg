@@ -10,8 +10,8 @@ import {
   sectionAt,
 } from '../src/editor/layers.js'
 import { scatter } from '../src/editor/catalog.js'
-import { createFeeding, MAX_PELLETS, ration } from '../src/feeding.js'
-import { W, D, H, RIPPLE_CAPACITY, disturb, ripples, surfaceWake } from '../src/optics.js'
+import { createFeeding, MAX_PELLETS, ration } from '../src/fish/feeding.js'
+import { W, D, H, RIPPLE_CAPACITY, disturb, ripples, surfaceWake } from '../src/water/optics.js'
 
 test('火山石打底，水草泥局部铺设，擦除、调序和删除不损伤其他层', () => {
   const s = initialLayout()

@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
-import { heightAt } from './editor/terrain.js'
-import { MAX_PEBBLES } from './editor/catalog.js'
+import { heightAt } from '../editor/terrain.js'
+import { MAX_PEBBLES } from '../editor/catalog.js'
 
 // 同一块经过细分、法线平滑的卵石重复实例化。每颗石子的颜色、比例和朝向各不相同。
 export function makePebbles(scene, material) {
