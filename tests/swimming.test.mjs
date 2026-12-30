@@ -1,13 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createSwimmer, settle, stepSchool } from '../src/fish/swimming.js'
-import { buildHabitat } from '../src/aquascape/habitat.js'
-import { makeHeights } from '../src/editor/terrain.js'
-import { makeGarden } from '../src/aquascape/garden.js'
-import { initialLayout } from '../src/editor/state.js'
+import { createSwimmer, settle, stepSchool } from '../src/fish/swimming.ts'
+import { buildHabitat } from '../src/aquascape/habitat.ts'
+import { makeHeights } from '../src/editor/terrain.ts'
+import { makeGarden } from '../src/aquascape/garden.ts'
+import { initialLayout } from '../src/editor/state.ts'
 import { Group, MeshBasicMaterial } from 'three'
-import { createFeeding, ration, setSatiety, clearCooldown, PELLET_RADIUS } from '../src/fish/feeding.js'
-import { mouth, touchesLips } from '../src/fish/fishMouth.js'
+import { createFeeding, ration, setSatiety, clearCooldown, PELLET_RADIUS } from '../src/fish/feeding.ts'
+import { mouth, touchesLips } from '../src/fish/fishMouth.ts'
 
 const tank = { floor: () => 0.15, plants: () => 0 }
 const dt = 1 / 60

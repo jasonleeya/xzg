@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera, Vector3 } from 'three'
-import { openingHit, release, fall } from '../src/feeder/drop.js'
-import { createFeeding, ration } from '../src/fish/feeding.js'
-import { W, D, H, RIM } from '../src/water/optics.js'
+import { openingHit, release, fall } from '../src/feeder/drop.ts'
+import { createFeeding, ration } from '../src/fish/feeding.ts'
+import { W, D, H, RIM } from '../src/water/optics.ts'
 
 const rect = { left: 103, top: 59, width: 960, height: 600 }
 function view(x, y, z) {

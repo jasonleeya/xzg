@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import { createBoundFish, measureFish } from '../src/fish/modelRuntime.js'
-import { makeFish } from '../src/fish/fish.js'
-import { materialSystem } from '../src/water/materials.js'
-import { fishSpecies } from '../src/fish/fishSpecies.js'
+import { createBoundFish, measureFish } from '../src/fish/modelRuntime.ts'
+import { makeFish } from '../src/fish/fish.ts'
+import { materialSystem } from '../src/water/materials.ts'
+import { fishSpecies } from '../src/fish/fishSpecies.ts'
 
 function makeTemplate() {
   const scene = new THREE.Group()

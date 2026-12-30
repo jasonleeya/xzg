@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createMemorySampler } from '../src/debug/memory.js'
+import { createMemorySampler } from '../src/debug/memory.ts'
 
 test('memory sampler reads once per interval and exposes heap values in MiB', () => {
   let now = 0

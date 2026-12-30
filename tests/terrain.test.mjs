@@ -7,8 +7,8 @@ import {
   MAX_HEIGHT,
   stamp,
   paintLine,
-} from '../src/editor/terrain.js'
-import { createHistory, parseLayout, serialize, initialLayout, totalLife } from '../src/editor/state.js'
+} from '../src/editor/terrain.ts'
+import { createHistory, parseLayout, serialize, initialLayout, totalLife } from '../src/editor/state.ts'
 const brush = { radius: 0.2, strength: 0.72, tool: 'raise' }
 test('堆砂只改变笔刷范围内的网格，平滑消除尖峰', () => {
   const heights = makeHeights().fill(0.22)

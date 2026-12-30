@@ -1,0 +1,523 @@
+import { HALF_WIDTH, HALF_DEPTH } from '../editor/terrain.ts'
+import { H } from '../water/optics.ts'
+import { attachFishAttributes, type FishAttributes } from './fishAttributes.ts'
+import type { Pellet } from './feeding.ts'
+import type { HabitatMap } from '../aquascape/habitat.ts'
+
+const { cos, sin, abs, atan2, min, max, PI, hypot } = Math
+const clamp = (v: number, a: number, b: number) => max(a, min(v, b))
+const wrap = (angle: number) => atan2(sin(angle), cos(angle))
+const blend = (a: number, b: number, k: number) => a + (b - a) * k
+
+/**
+ * 一条鱼的全部模拟状态。swimming 自己维护游动字段；进食计时（meal/digest/
+ * swallow 等）由 feeding.ts 写入，水面波纹字段由 optics.surfaceWake 写入，
+ * 这里集中声明让三个模块共享同一个类型。
+ */
+export interface Swimmer {
+  x: number
+  y: number
+  z: number
+  yaw: number
+  pitch: number
+  speed: number
+  turn: number
+  phase: number
+  // 速度向量缓存，sense() 每次决策时刷新。
+  dx?: number
+  dz?: number
+  vx?: number
+  vy?: number
+  vz?: number
+  size: number
+  small: boolean
+  cruise: number
+  dash: number
+  seed: number
+  rng: number
+  course: number
+  level: number
+  home: number
+  clock: number
+  nextChoice: number
+  neighbors: Swimmer[]
+  full: boolean
+  biteStretch: number
+  biteStretchTarget: number
+  blockedFor: number
+  peck: number
+  peckTarget: number
+  // steer 写入的目标姿态，advance 每帧向它们插值。
+  desiredTurn: number
+  desiredPitch: number
+  desiredSpeed: number
+  // 进食字段（feeding.ts 维护）。satiety 是 fishAttributes 挂上的
+  // 访问器属性，读写都落到 attributes 包里。
+  satiety: number
+  meal?: Pellet | null
+  digest?: number
+  biteLock?: number
+  feedPause?: number
+  wait?: number
+  chase?: number
+  reaction?: number
+  swallow?: number
+  swallowFrom?: Pellet | null
+  bites?: number
+  // 水面波纹（optics.surfaceWake 维护）。
+  lastWake?: number
+  surfaced?: boolean
+  lastX?: number
+  lastZ?: number
+  settled?: boolean
+  attributes?: Partial<FishAttributes>
+}
+
+// +X 是鱼头方向，水平角向 +Z 增长。速度单位是场景单位 / 秒。
+// 每条鱼只在选新方向时使用自己的伪随机序列，帧率不会影响随机数消耗。
+function random(fish: Swimmer) {
+  fish.rng = (Math.imul(fish.rng, 1664525) + 1013904223) >>> 0
+  return fish.rng / 4294967296
+}
+
+export function createSwimmer({
+  x,
+  y,
+  z,
+  yaw,
+  size,
+  pace,
+  small = false,
+  seed = 1,
+  attributes = {},
+}: {
+  x: number
+  y: number
+  z: number
+  yaw: number
+  size: number
+  pace: number
+  small?: boolean
+  seed?: number
+  attributes?: Partial<FishAttributes>
+}): Swimmer {
+  const cruise = pace * (small ? 1.18 : 1.27)
+  return attachFishAttributes(
+    {
+      x,
+      y,
+      z,
+      yaw,
+      size,
+      small,
+      cruise,
+      seed,
+      rng: Math.floor(104729 * seed + 997) >>> 0,
+      speed: cruise,
+      pitch: 0,
+      turn: 0,
+      phase: seed,
+      home: y,
+      course: yaw,
+      level: y,
+      clock: seed,
+      nextChoice: 0.4 + abs(sin(3 * seed)) * 1.8,
+      dash: 1,
+      // 吞食后短暂休息，避免鱼一边消化一边追逐下一颗。
+      feedPause: 0,
+      // 接近鱼粮时短暂伸嘴，和 fishMouth 共用同一接触范围。
+      biteStretch: 0,
+      biteStretchTarget: 0,
+      blockedFor: 0,
+      // 啄食脉冲。只在最后接近阶段前突，不改变普通游动。
+      peck: 0,
+      peckTarget: 0,
+      neighbors: [],
+      full: false,
+      digest: 0,
+      bites: 0,
+      // steer 每次决策都会先写入这三个目标值。
+      desiredTurn: 0,
+      desiredPitch: 0,
+      desiredSpeed: cruise,
+    },
+    attributes,
+  )
+}
+
+// 偶尔大幅转向，其余时间小幅探索，游动和滑行的时长因鱼而异。
+function wander(fish: Swimmer, dt: number) {
+  fish.clock += dt
+  fish.nextChoice -= dt
+  if (fish.nextChoice <= 0) {
+    fish.nextChoice = (1.3 + 2.6 * random(fish)) * (fish.small ? 0.77 : 1)
+    const angle = (random(fish) < 0.24 ? 1.22 : 0.27) + random(fish) * 0.79
+    fish.course = fish.yaw + (random(fish) < 0.5 ? -angle : angle)
+    fish.level = clamp(fish.home + 0.56 * (random(fish) - 0.5), 0.45, H - 0.38 * fish.size)
+    fish.dash = random(fish) < 0.26 ? 0.44 : 0.87 + 0.54 * random(fish)
+  }
+}
+function sense(fish: Swimmer, group: Swimmer[]) {
+  // 所有速度来自同一时刻，遍历顺序不会让先更新的鱼拥有优先权。
+  fish.dx = cos(fish.yaw)
+  fish.dz = sin(fish.yaw)
+  fish.vx = fish.dx * fish.speed * cos(fish.pitch)
+  fish.vz = fish.dz * fish.speed * cos(fish.pitch)
+  fish.vy = fish.speed * sin(fish.pitch)
+  fish.neighbors.length = 0
+  for (const other of group) {
+    if (fish === other) continue
+    const d2 = (other.x - fish.x) ** 2 + (other.z - fish.z) ** 2 + (other.y - fish.y) ** 2
+    if (d2 < 1.55 ** 2) fish.neighbors.push(other)
+  }
+}
+function intention(fish: Swimmer, food: Pellet | null) {
+  let heading = fish.course + 0.23 * sin(1.37 * fish.clock) + 0.11 * sin(0.71 * fish.clock + fish.seed)
+  let level = fish.level + 0.072 * sin(1.6 * fish.clock)
+  const pulse = 0.5 + 0.5 * sin(fish.clock * 2.34 + 0.77 * sin(fish.clock * 1.04))
+  let speed = fish.cruise * fish.dash * (0.64 + 0.59 * pulse)
+  if (fish.small) {
+    // 霓虹灯鱼参考附近同伴的朝向和重心，保留自己的探索方向。
+    let x = 0,
+      z = 0,
+      y = 0,
+      count = 0
+    for (const other of fish.neighbors) {
+      if (!other.small) continue
+      const distance = Math.hypot(fish.x - other.x, fish.y - other.y, fish.z - other.z)
+      if (distance > 0.86) continue
+      x += other.dx + 1.6 * (other.x - fish.x)
+      z += other.dz + 1.6 * (other.z - fish.z)
+      y += other.y
+      count++
+    }
+    if (count) {
+      heading += 0.57 * wrap(atan2(z, x) - heading)
+      level = blend(level, y / count, 0.48)
+    }
+  }
+  if (food) {
+    const dx = food.x - fish.x,
+      dz = food.z - fish.z
+    const distance = hypot(dx, dz)
+    // 远距离持续指向目标，接近嘴部时由 steer 限制转角。直接使用当前
+    // 目标方位，避免平滑角在颗粒正下方累积成螺旋。
+    heading = atan2(dz, dx)
+    level = food.y
+    // 远处发现食物就立刻提速，接近鱼唇时仍保持足够的爬行速度。
+    // 速度上限低于两倍半巡航速度，便于避让逻辑在追食时仍有余量。
+    const near = 0.24 + 0.3 * fish.size
+    const chase = clamp((distance - near) / 0.98, 0, 1)
+    const pursuit = 1.5 + 0.95 * chase
+    // 最后 25 cm 让嘴尖而不是鱼身停下来，避免高速越过一颗小颗粒。
+    // 沉底颗粒的水平距离可能已经很近，鱼仍要继续俯身。用三维距离
+    // 判断最后减速，避免小鱼在砂面上方悬停直到追食超时。
+    const mouthDistance = hypot(dx, dz, food.y - fish.y)
+    const biteApproach = clamp((mouthDistance - (0.467 * fish.size + 0.055)) / 0.25, 0, 1)
+    const biteWindow = 0.22 + 0.22 * fish.size
+    // 这是鱼身局部坐标的伸嘴量，乘上体型后才是世界距离。
+    fish.biteStretchTarget = 0.26 * clamp((biteWindow - mouthDistance) / biteWindow, 0, 1)
+    const peckWindow = 0.2 + 0.35 * fish.size
+    fish.peckTarget = clamp((peckWindow - mouthDistance) / peckWindow, 0, 1)
+    // 接近颗粒时只收掉远距离冲刺的一部分，仍保持高于巡航的追食速度，
+    // 避免鱼在鱼粮旁边突然失速，沉粮继续下沉后把鱼甩开。
+    // 进入嘴部范围后仍保持明显的追食速度，避免鱼在颗粒旁边失速。
+    speed = fish.cruise * (1.35 + (pursuit - 1.35) * biteApproach)
+  } else {
+    fish.biteStretchTarget = 0
+    fish.peckTarget = 0
+  }
+  return { heading, level, speed }
+}
+
+// 对候选航向估计最近相遇点。rx/ry/rz 是两条鱼前半身的位置差，vx/vy/vz 是相对速度。
+// |r + t v|² 对 t 求导为零时，两鱼达到最小间距，截取未来约 1.45 秒。
+function encounter(
+  rx: number,
+  ry: number,
+  rz: number,
+  vx: number,
+  vy: number,
+  vz: number,
+  squaredSpeed: number,
+  gap: number,
+) {
+  const approach = -(rx * vx + ry * vy + rz * vz)
+  const time = clamp(approach / squaredSpeed, 0, 1.45)
+  const miss = (rx + time * vx) ** 2 + (ry + time * vy) ** 2 + (rz + time * vz) ** 2
+  if (miss >= gap * gap) return 0
+  const pressure = 1 - Math.sqrt(miss) / gap
+  return (approach > 0 ? 1 : 0.16) * pressure * pressure * (1 - 0.43 * time)
+}
+function traffic(
+  fish: Swimmer,
+  dx: number,
+  dz: number,
+  speed: number,
+  pitch: number,
+) {
+  const vx = dx * speed * cos(pitch),
+    vz = dz * speed * cos(pitch),
+    vy = speed * sin(pitch)
+  let cost = 0
+  for (const other of fish.neighbors) {
+    const rx = fish.x - other.x + 0.24 * (dx * fish.size - other.dx * other.size)
+    const rz = fish.z - other.z + 0.24 * (dz * fish.size - other.dz * other.size)
+    const ry = fish.y - other.y
+    const ux = vx - other.vx,
+      uz = vz - other.vz,
+      uy = vy - other.vy
+    const squaredSpeed = ux * ux + uy * uy + uz * uz + 0.00001
+    const gap = 0.36 * (fish.size + other.size) + 0.051
+    const front = encounter(rx, ry, rz, ux, uy, uz, squaredSpeed, gap)
+    const middle = encounter(fish.x - other.x, ry, fish.z - other.z, ux, uy, uz, squaredSpeed, gap * 1.15)
+    cost += max(front, middle)
+  }
+  return cost
+}
+
+// 在不同方向探测鱼头和前方净空。游得越快，看得越远。
+// 返回走这条路线的代价，同时记录能否抬头越过低矮的砂坡或岩石。
+function probe(
+  fish: Swimmer,
+  habitat: HabitatMap,
+  dx: number,
+  dz: number,
+  speed: number,
+  pitch: number,
+): { cost: number; lift: number } {
+  const radius = fish.size * 0.32 + 0.024
+  const nose = fish.size * 0.52
+  const reach = 0.14 + speed * 1.28
+  let wall = 0,
+    rock = 0,
+    plant = 0,
+    lift = 0
+  for (let i = 0; i <= 8; i++) {
+    const u = i / 8
+    const dist = nose + u * reach
+    const x = fish.x + dx * dist,
+      z = fish.z + dz * dist
+    const margin = min(HALF_WIDTH - abs(x), HALF_DEPTH - abs(z))
+    const weight = 1 - 0.8 * u
+    wall = max(wall, clamp((0.15 - margin) / 0.18, 0, 1) * weight)
+    const y = fish.y + sin(pitch) * dist
+    const floor = habitat.floor(x, z)
+    const deficit = floor + radius + 0.1 - y
+    if (deficit > 0) {
+      // 能以缓坡越过时优先抬头，避免一有高度变化就向两边闪躲。
+      const climb = (floor + radius + 0.08 - fish.y) / (0.05 + dist)
+      if (climb < 0.39 && floor + radius < H - radius) {
+        lift = max(lift, min(0.56, climb * 1.56))
+        rock = max(rock, weight * 0.09)
+      } else rock = max(rock, weight * min(1, deficit / 0.19))
+    }
+    if (habitat.plants(x, z) > y - radius) plant = max(plant, weight)
+  }
+  return { cost: 7 * wall + 6 * rock + 0.34 * plant, lift }
+}
+
+// 对一组可达方向评分。延续当前弧线有小幅奖励，减轻左右反复试探。
+const options = [0, 0.23, -0.23, 0.49, -0.49, 0.82, -0.82, 1.21, -1.21, 1.68, -1.68, 2.27, -2.27, PI]
+function steer(fish: Swimmer, habitat: HabitatMap, food: Pellet | null) {
+  const { heading, level, speed } = intention(fish, food)
+  // 接近同一水层的鱼沿高度差错开，降低抢食时同向擦碰的机会。
+  let vertical = 0
+  for (const other of fish.neighbors) {
+    const dx = fish.x - other.x,
+      dz = fish.z - other.z,
+      dy = fish.y - other.y
+    const room = (fish.size + other.size) * 0.51 + 0.09
+    const d2 = dx * dx + dz * dz + dy * dy
+    if (d2 < room * room) {
+      const side = dy === 0 ? Math.sign(fish.seed - other.seed) : Math.sign(dy)
+      vertical += side * (1 - d2 / (room * room)) ** 2
+    }
+  }
+  let pitch = clamp((level - fish.y) * 1.85 + vertical * 1.4, -0.48, 0.49)
+  if (food) {
+    // 够到浮粮与落底颗粒时可以更陡地抬头或俯身。保持嘴尖在水线下。
+    const waterLimit = Math.asin(clamp((H - fish.y - 0.012) / (0.47 * fish.size), 0, 1))
+    const horizontal = hypot(food.x - fish.x, food.z - fish.z)
+    // 落底时嘴需要真正朝向砂面。过大的最小距离会把俯角限制在约
+    // -0.7 弧度，鱼身虽已贴底，嘴尖仍悬在颗粒上方。
+    const mouthReach = 0.467 * fish.size
+    const pitchDistance = max(horizontal - mouthReach, food.state === 'resting' ? 0.035 : 0.08)
+    const approach = atan2(level - fish.y, pitchDistance)
+    pitch = clamp(approach + 0.17 * vertical, -0.85, min(0.9, waterLimit))
+  }
+  const predictedSpeed = max(fish.speed, speed * 0.78)
+  let best = Infinity,
+    desiredTurn = 0,
+    desiredPitch = pitch,
+    brake = 0
+  for (const angle of options) {
+    const yaw = fish.yaw + angle,
+      dx = cos(yaw),
+      dz = sin(yaw)
+    const { cost, lift } = probe(fish, habitat, dx, dz, predictedSpeed, pitch)
+    const bottomBite =
+      food && food.state === 'resting' && hypot(food.x - fish.x, food.z - fish.z) < fish.size + 0.17
+    const incline = lift > 0 && !bottomBite ? max(pitch, lift) : pitch
+    const crowd = traffic(fish, dx, dz, predictedSpeed, incline)
+    const risk = cost + 4.6 * crowd
+    if (angle === 0) brake = clamp(risk * 0.36, 0, 0.72)
+    const deviation = wrap(heading - yaw)
+    const effort = angle - 0.34 * fish.turn
+    const score = risk + (food ? 1.75 : 0.29) * deviation ** 2 + 0.32 * effort ** 2
+    if (score < best) {
+      best = score
+      desiredTurn = angle
+      desiredPitch = incline
+    }
+  }
+  // 锁定最后的追食方位后只做小幅修正。候选角度中的大弯会让鱼在
+  // 颗粒正下方反复翻转，画面上看起来像点头或螺旋。
+  const foodHorizontal = food ? hypot(food.x - fish.x, food.z - fish.z) : Infinity
+  // 贴底时鱼身不能继续下降，最后一段必须保持鱼头朝向颗粒，避免在砂面
+  // 上绕圈。水中的颗粒仍交给避障候选方向处理，保留自然的转弯。
+  const biteLockRange = food ? 0.42 + 0.4 * fish.size : 0
+  if (food && foodHorizontal <= biteLockRange) {
+    desiredTurn = clamp(wrap(heading - fish.yaw), -0.35, 0.35)
+    desiredPitch = pitch
+  }
+  // 小于采样间隔的误差也允许缓慢修正，转过大弯后松开旧目标。
+  if (desiredTurn === 0) desiredTurn = clamp(wrap(heading - fish.yaw), -0.13, 0.13) * 0.54
+  if (brake > 0.32 && abs(desiredTurn) > 0.48 && !food) {
+    fish.course = fish.yaw + desiredTurn * 1.18
+    fish.nextChoice = max(fish.nextChoice, 0.72)
+  }
+  fish.desiredTurn = desiredTurn
+  fish.desiredPitch = desiredPitch
+  // 追食时不能让避障刹车把鱼停在鱼粮旁边。路线选择仍然负责绕开硬景，
+  // 速度保持在进食速度，鱼嘴接触窗口会处理最后一小段距离。
+  fish.desiredSpeed = food ? speed : speed * (1 - 0.78 * brake) * (1 - 0.19 * min(1, abs(desiredTurn)))
+}
+
+// 沿鱼身取五个采样点，估计这一方向的最低安全高度。
+function clearance(fish: Swimmer, x: number, z: number, yaw: number, habitat: HabitatMap) {
+  const dx = cos(yaw) * fish.size,
+    dz = sin(yaw) * fish.size
+  let level = 0
+  for (const u of [-0.49, -0.24, 0, 0.24, 0.47]) {
+    level = max(level, habitat.floor(x + u * dx, z + u * dz))
+  }
+  return level + 0.31 * fish.size + 0.026
+}
+// 在新鱼入缸、重新注水或导入布局后检查起点。若原处新增很高的石头，
+// 在附近找可容纳鱼身的位置。原有鱼只在受到新地形影响时重新选点。
+export function settle(group: Swimmer[], habitat: HabitatMap) {
+  nextSense.delete(group)
+  const placed: Swimmer[] = []
+  for (const fish of group) {
+    if (fish.settled && clearance(fish, fish.x, fish.z, fish.yaw, habitat) <= fish.y) {
+      placed.push(fish)
+      continue
+    }
+    const boundX = HALF_WIDTH - 0.61 * fish.size
+    const boundZ = HALF_DEPTH - 0.61 * fish.size
+    const top = H - 0.33 * fish.size
+    let best = Infinity,
+      site: { x: number; y: number; z: number } | undefined
+    for (let i = 0; i < 96; i++) {
+      const r = 0.072 * Math.sqrt(i) * (i > 40 ? 2.2 : 1)
+      const x = clamp(fish.x + r * cos(i * 2.4), -boundX, boundX)
+      const z = clamp(fish.z + r * sin(i * 2.4), -boundZ, boundZ)
+      const low = clearance(fish, x, z, fish.yaw, habitat)
+      const y = clamp(fish.y, low, top)
+      let score = Math.hypot(x - fish.x, z - fish.z, y - fish.y) + max(0, low - top) * 10
+      for (const other of placed) {
+        const gap = 0.39 * (fish.size + other.size)
+        score += max(0, gap - Math.hypot(x - other.x, y - other.y, z - other.z)) * 6
+      }
+      if (score < best) {
+        best = score
+        site = { x, y, z }
+      }
+      if (score < 0.0001) break
+    }
+    Object.assign(fish, site)
+    fish.settled = true
+    placed.push(fish)
+  }
+}
+
+function advance(fish: Swimmer, dt: number, habitat: HabitatMap) {
+  // 追食时鱼需要快速把嘴对准小颗粒，远距离加速仍受交通探测限制。
+  const maxRate = fish.meal ? (fish.small ? 4.2 : 3.35) : fish.small ? 3.15 : 2.15
+  const turn = clamp(fish.desiredTurn * 2.35, -maxRate, maxRate)
+  fish.turn = blend(fish.turn, turn, 1 - Math.exp(-dt * (fish.meal ? 8 : fish.small ? 7 : 5.2)))
+  fish.biteStretch = blend(
+    fish.biteStretch ?? 0,
+    fish.meal ? (fish.biteStretchTarget ?? 0) : 0,
+    1 - Math.exp(-dt * (fish.meal ? 18 : 8)),
+  )
+  fish.peck = blend(fish.peck ?? 0, fish.meal ? (fish.peckTarget ?? 0) : 0, 1 - Math.exp(-dt * 28))
+  // 追食时立即俯身或抬头，落底颗粒不必等到鱼游到附近才调整姿态。
+  // 下沉目标的高度变化连续而缓慢，给俯仰更长的响应时间可减少点头。
+  // 漂浮和落底目标仍保持快速俯身，确保嘴尖能及时接触颗粒。
+  const pitchRate = fish.meal ? (fish.meal.state === 'sinking' ? 8 : 12) : 4
+  fish.pitch = blend(fish.pitch, fish.desiredPitch, 1 - Math.exp(-dt * pitchRate))
+  const speedRate = fish.meal ? (fish.speed > fish.desiredSpeed ? 5.5 : 8) : fish.speed > fish.desiredSpeed ? 3.8 : 2.1
+  fish.speed = blend(fish.speed, fish.desiredSpeed, 1 - Math.exp(-dt * speedRate))
+  fish.yaw = wrap(fish.yaw + dt * fish.turn)
+  const dx = cos(fish.yaw),
+    dz = sin(fish.yaw)
+  let step = dt * fish.speed * cos(fish.pitch)
+  if (fish.meal && fish.peck > 0.12) {
+    // 啄食阶段给一个瞬时前突，避免鱼唇和颗粒都在移动时擦肩而过。
+    // 前突仍经过下面的硬景净空检查，不会穿过石头。
+    step += dt * 0.52 * clamp(fish.peck, 0, 1)
+  }
+  const xBound = HALF_WIDTH - fish.size * (0.19 + 0.41 * abs(dx))
+  const zBound = HALF_DEPTH - fish.size * (0.19 + 0.41 * abs(dz))
+  const previousX = fish.x,
+    previousZ = fish.z
+  const x = clamp(fish.x + dx * step, -xBound, xBound)
+  const z = clamp(fish.z + dz * step, -zBound, zBound)
+  // 近身保险只负责最后一小段，在陡壁前减速，限制每步可爬升的高度。
+  const low = clearance(fish, x, z, fish.yaw, habitat)
+  const top = H - 0.33 * fish.size
+  if (low <= fish.y + dt * 0.32 && low <= top) {
+    fish.x = x
+    fish.z = z
+  } else fish.speed *= Math.exp(-dt * 4)
+  fish.y = clamp(fish.y + dt * fish.speed * sin(fish.pitch), min(low, fish.y + dt * 0.32), top)
+  const moved = hypot(fish.x - previousX, fish.z - previousZ)
+  const expected = dt * max(fish.desiredSpeed ?? 0, fish.cruise * 0.5)
+  fish.blockedFor =
+    moved < expected * 0.12 ? (fish.blockedFor ?? 0) + dt : max(0, (fish.blockedFor ?? 0) - dt * 2)
+  if (fish.blockedFor >= 1.4) {
+    // 连续推进行不通时先松开目标并换一个斜向，给狭窄转角和硬景一次脱困机会。
+    const side = random(fish) < 0.5 ? -1 : 1
+    fish.course = fish.yaw + side * (1.05 + 0.42 * random(fish))
+    fish.nextChoice = max(fish.nextChoice, 1.35)
+    fish.speed = max(fish.speed, fish.cruise * 0.7)
+    if (fish.meal) {
+      fish.meal = null
+      fish.chase = 0
+      fish.wait = max(fish.wait ?? 0, 1.8)
+    }
+    fish.blockedFor = 0
+  }
+  fish.phase +=
+    dt * ((fish.small ? 5.4 : 3.1) + ((fish.small ? 11.6 : 6.7) * fish.speed) / fish.cruise + 1.54 * abs(fish.turn))
+}
+
+// 每组鱼单独计时，换组或清空后原来的记录可自动回收。
+const nextSense = new WeakMap<Swimmer[], number>()
+export function stepSchool(group: Swimmer[], dt: number, habitat: HabitatMap) {
+  if (dt <= 0) return
+  // 每秒约 20 次同步决策，渲染帧之间持续推进转弯、摆尾和速度。
+  if (!group.length) return
+  const next = (nextSense.get(group) ?? dt) - dt
+  if (next <= 1e-8) {
+    for (const fish of group) sense(fish, group)
+    // 发现食物即改变航向和速度。reaction 只保留为吞咽判定的兼容字段，
+    // 不再让鱼在目标前原地等待。
+    for (const fish of group) steer(fish, habitat, fish.meal && !fish.full ? fish.meal : null)
+    nextSense.set(group, 0.05 + max(-0.025, next))
+  } else nextSense.set(group, next)
+  for (const fish of group) wander(fish, dt)
+  for (const fish of group) advance(fish, dt, habitat)
+}

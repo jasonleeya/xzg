@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { initialLayout, parseLayout, serialize } from '../src/editor/state.js'
+import { initialLayout, parseLayout, serialize } from '../src/editor/state.ts'
 import {
   addLayer,
   moveLayer,
@@ -8,10 +8,10 @@ import {
   drawLayer,
   activeLayer,
   sectionAt,
-} from '../src/editor/layers.js'
-import { scatter } from '../src/editor/catalog.js'
-import { createFeeding, MAX_PELLETS, ration } from '../src/fish/feeding.js'
-import { W, D, H, RIPPLE_CAPACITY, disturb, ripples, surfaceWake } from '../src/water/optics.js'
+} from '../src/editor/layers.ts'
+import { scatter } from '../src/editor/catalog.ts'
+import { createFeeding, MAX_PELLETS, ration } from '../src/fish/feeding.ts'
+import { W, D, H, RIPPLE_CAPACITY, disturb, ripples, surfaceWake } from '../src/water/optics.ts'
 
 test('火山石打底，水草泥局部铺设，擦除、调序和删除不损伤其他层', () => {
   const s = initialLayout()
