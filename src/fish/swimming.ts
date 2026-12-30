@@ -52,6 +52,7 @@ export interface Swimmer {
   desiredTurn: number
   desiredPitch: number
   desiredSpeed: number
+  yieldUrgency: number // 即将与大鱼交会时用于加快小鱼的侧转，范围 0..1。
   // 进食字段（feeding.ts 维护）。satiety 是 fishAttributes 挂上的
   // 访问器属性，读写都落到 attributes 包里。
   satiety: number
@@ -140,10 +141,11 @@ export function createSwimmer({
       full: false,
       digest: 0,
       bites: 0,
-      // steer 每次决策都会先写入这三个目标值。
+      // steer 每次决策都会先写入这些目标值。
       desiredTurn: 0,
       desiredPitch: 0,
       desiredSpeed: cruise,
+      yieldUrgency: 0,
     },
     attributes,
   )
@@ -167,6 +169,10 @@ function wander(fish: Swimmer, dt: number) {
     fish.dash = random(fish) < 0.26 ? 0.44 : 0.87 + 0.54 * random(fish)
   }
 }
+// 只在体型明显悬殊时单向让路，大小相近的鱼仍然相互避让。
+function yieldsTo(fish: Swimmer, other: Swimmer) {
+  return fish.small && !other.small && fish.size * 1.5 <= other.size
+}
 function sense(fish: Swimmer, group: Swimmer[]) {
   // 所有速度来自同一时刻，遍历顺序不会让先更新的鱼拥有优先权。
   fish.dx = cos(fish.yaw)
@@ -176,7 +182,8 @@ function sense(fish: Swimmer, group: Swimmer[]) {
   fish.vy = fish.speed * sin(fish.pitch)
   fish.neighbors.length = 0
   for (const other of group) {
-    if (fish === other) continue
+    // 小鱼自行绕行，整群经过时不向大鱼叠加刹车、转向和升降指令。
+    if (fish === other || yieldsTo(other, fish)) continue
     const d2 = (other.x - fish.x) ** 2 + (other.z - fish.z) ** 2 + (other.y - fish.y) ** 2
     if (d2 < 1.55 ** 2) fish.neighbors.push(other)
   }
@@ -266,11 +273,21 @@ function encounter(
   const pressure = 1 - Math.sqrt(miss) / gap
   return (approach > 0 ? 1 : 0.16) * pressure * pressure * (1 - 0.43 * time)
 }
-function traffic(fish: Swimmer, dx: number, dz: number, speed: number, pitch: number) {
+const trafficResult = { crowd: 0, giveWay: 0, urgency: 0 }
+function traffic(
+  fish: Swimmer,
+  dx: number,
+  dz: number,
+  speed: number,
+  pitch: number,
+  straight: boolean,
+) {
   const vx = dx * speed * cos(pitch),
     vz = dz * speed * cos(pitch),
     vy = speed * sin(pitch)
-  let cost = 0
+  let crowd = 0,
+    giveWay = 0,
+    urgency = 0
   for (const other of fish.neighbors) {
     const rx = fish.x - other.x + 0.24 * (dx * fish.size - other.dx * other.size)
     const rz = fish.z - other.z + 0.24 * (dz * fish.size - other.dz * other.size)
@@ -279,7 +296,8 @@ function traffic(fish: Swimmer, dx: number, dz: number, speed: number, pitch: nu
       uz = vz - other.vz,
       uy = vy - other.vy
     const squaredSpeed = ux * ux + uy * uy + uz * uz + 0.00001
-    const gap = 0.36 * (fish.size + other.size) + 0.051
+    const yielding = yieldsTo(fish, other)
+    const gap = (0.36 * (fish.size + other.size) + 0.051) * (yielding ? 1.35 : 1)
     const front = encounter(rx, ry, rz, ux, uy, uz, squaredSpeed, gap)
     const middle = encounter(
       fish.x - other.x,
@@ -291,9 +309,24 @@ function traffic(fish: Swimmer, dx: number, dz: number, speed: number, pitch: nu
       squaredSpeed,
       gap * 1.15,
     )
-    cost += max(front, middle)
+    const pressure = max(front, middle)
+    if (!yielding) {
+      crowd += pressure
+      continue
+    }
+    // 让出大鱼的前进路线。只对直行时确实有交会风险的那条鱼估算紧迫度。
+    giveWay = max(giveWay, pressure)
+    if (straight && pressure > 0) {
+      const nose = 0.4 * other.size
+      const distance = hypot(fish.x - other.x - nose * other.dx, ry, fish.z - other.z - nose * other.dz)
+      const near = clamp((0.55 - distance) / 0.32, 0, 1)
+      urgency = max(urgency, near * min(1, pressure * 4))
+    }
   }
-  return cost
+  trafficResult.crowd = crowd
+  trafficResult.giveWay = giveWay
+  trafficResult.urgency = urgency
+  return trafficResult
 }
 
 // 在不同方向探测鱼头和前方净空。游得越快，看得越远。
@@ -349,6 +382,7 @@ function steer(fish: Swimmer, habitat: HabitatMap, food: Pellet | null) {
   // 接近同一水层的鱼沿高度差错开，降低抢食时同向擦碰的机会。
   let vertical = 0
   for (const other of fish.neighbors) {
+    if (yieldsTo(fish, other)) continue
     const dx = fish.x - other.x,
       dz = fish.z - other.z,
       dy = fish.y - other.y
@@ -378,6 +412,8 @@ function steer(fish: Swimmer, habitat: HabitatMap, food: Pellet | null) {
   let best = Infinity,
     desiredTurn = 0,
     desiredPitch = pitch,
+    crossing = 0,
+    trackFood = !!food,
     brake = 0
   for (const angle of options) {
     const yaw = fish.yaw + angle,
@@ -387,14 +423,22 @@ function steer(fish: Swimmer, habitat: HabitatMap, food: Pellet | null) {
     const bottomBite =
       food && food.state === 'resting' && hypot(food.x - fish.x, food.z - fish.z) < fish.size + 0.17
     const incline = lift > 0 && !bottomBite ? max(pitch, lift) : pitch
-    const crowd = traffic(fish, dx, dz, predictedSpeed, incline)
+    const { crowd, giveWay, urgency } = traffic(fish, dx, dz, predictedSpeed, incline, angle === 0)
     const risk = cost + 4.6 * crowd
-    if (angle === 0) brake = clamp(risk * 0.36, 0, 0.72)
+    // 直行是第一个候选。遇到大鱼时只增加转向意愿，刹停会堵住来路。
+    if (angle === 0) {
+      brake = clamp(risk * 0.36, 0, 0.72)
+      crossing = giveWay
+      fish.yieldUrgency = urgency
+      // 暂时允许小鱼绕开抢食的大鱼，错身后仍可追逐原来的颗粒。
+      trackFood = !!food && crossing < 0.06
+    }
     const deviation = wrap(heading - yaw)
     const effort = angle - 0.34 * fish.turn
     const score =
       risk +
-      (food ? 1.75 : panicking ? 7 : 0.29) * deviation ** 2 +
+      8 * giveWay +
+      (trackFood ? 1.75 : panicking ? 7 : 0.29) * deviation ** 2 +
       (panicking ? 0.06 : 0.32) * effort ** 2
     if (score < best) {
       best = score
@@ -408,7 +452,7 @@ function steer(fish: Swimmer, habitat: HabitatMap, food: Pellet | null) {
   // 贴底时鱼身不能继续下降，最后一段必须保持鱼头朝向颗粒，避免在砂面
   // 上绕圈。水中的颗粒仍交给避障候选方向处理，保留自然的转弯。
   const biteLockRange = food ? 0.42 + 0.4 * fish.size : 0
-  if (food && foodHorizontal <= biteLockRange) {
+  if (trackFood && foodHorizontal <= biteLockRange) {
     desiredTurn = clamp(wrap(heading - fish.yaw), -0.35, 0.35)
     desiredPitch = pitch
   }
@@ -428,6 +472,11 @@ function steer(fish: Swimmer, habitat: HabitatMap, food: Pellet | null) {
     : food
       ? speed
       : speed * (1 - 0.78 * brake) * (1 - 0.19 * min(1, abs(desiredTurn)))
+  const danger = min(1, crossing * 4)
+  if (danger > 0 && !panicking && !food) {
+    const escape = fish.cruise * 1.42 * (1 - 0.78 * brake)
+    fish.desiredSpeed = blend(fish.desiredSpeed, max(fish.desiredSpeed, escape), danger)
+  }
 }
 
 // 沿鱼身取五个采样点，估计这一方向的最低安全高度。
@@ -500,12 +549,11 @@ function advance(fish: Swimmer, dt: number, habitat: HabitatMap) {
       : fish.small
         ? 3.15
         : 2.15
-  const turn = clamp(fish.desiredTurn * 2.35, -maxRate, maxRate)
-  fish.turn = blend(
-    fish.turn,
-    turn,
-    1 - Math.exp(-dt * (fish.meal ? 8 : panicking ? 9.5 : fish.small ? 7 : 5.2)),
-  )
+  const urgency = fish.yieldUrgency
+  const limit = blend(maxRate, 8, urgency)
+  const turn = clamp(fish.desiredTurn * blend(2.35, 8, urgency), -limit, limit)
+  const response = fish.meal ? 8 : panicking ? 9.5 : fish.small ? 7 : 5.2
+  fish.turn = blend(fish.turn, turn, 1 - Math.exp(-dt * (response + 12 * urgency)))
   fish.biteStretch = blend(
     fish.biteStretch ?? 0,
     fish.meal ? (fish.biteStretchTarget ?? 0) : 0,

@@ -1,4 +1,6 @@
 import type * as THREE from 'three'
+import { Matrix4 } from 'three'
+import { shrimpSurvey, type ShrimpHabitat } from './shrimpHabitat.ts'
 import {
   CELL_X,
   CELL_Z,
@@ -9,10 +11,12 @@ import {
   heightAt,
   cellIndex,
 } from '../editor/terrain.ts'
+const identity = new Matrix4()
 
 // 鱼感知世界用的两张高度图查表接口。floor/plants 是向外扩过余量的
 // 网格取值（O(1) 查表），surface 是原始的连续双线性采样，供鱼粮落点用。
 export interface HabitatMap {
+  shrimp?: ShrimpHabitat
   floor(x: number, z: number): number
   plants(x: number, z: number): number
   surface(x: number, z: number): number
@@ -23,11 +27,16 @@ export interface HabitatMap {
 export function buildHabitat(heights: Float32Array, parts: { mesh: THREE.Mesh }[]): HabitatMap {
   const solid = heights.slice()
   const leaves = new Float32Array(heights.length)
+  const shrimp = shrimpSurvey(heights)
   for (const { mesh } of parts) {
     if (!mesh.visible) continue
-    const { position, info } = mesh.geometry.attributes
-    const kind = info.getX(0)
+    const { position: local, info } = mesh.geometry.attributes
+    if (!local?.count) continue
+    if (mesh.matrixAutoUpdate) mesh.updateMatrix()
+    const position = mesh.matrix.equals(identity) ? local : local.clone().applyMatrix4(mesh.matrix)
+    const kind = info?.getX(0) ?? 1
     if (kind === 3) {
+      shrimp.plant(mesh.geometry, position)
       for (let i = 0; i < position.count; i++) {
         const x = Math.round((position.getX(i) + HALF_WIDTH) / CELL_X)
         const z = Math.round((position.getZ(i) + HALF_DEPTH) / CELL_Z)
@@ -35,13 +44,16 @@ export function buildHabitat(heights: Float32Array, parts: { mesh: THREE.Mesh }[
         leaves[at] = Math.max(leaves[at], position.getY(i))
       }
     }
-    if (kind !== 1 && kind !== 8) continue
+    // 没有 info 的新网格默认为硬景，也可用 userData.solid 明确指定。
+    if (!(mesh.userData.solid ?? (kind === 1 || kind === 8 || kind >= 9))) continue
+    if (kind === 8) shrimp.trunk(mesh.geometry, position)
     // 用重心坐标插值每个三角形的高度，保留石块的倾斜和凹凸。
-    const indices = mesh.geometry.index.array
-    for (let i = 0; i < indices.length; i += 3) {
-      const a = indices[i],
-        b = indices[i + 1],
-        c = indices[i + 2]
+    const indices = mesh.geometry.index?.array
+    for (let i = 0; i < (indices?.length ?? position.count); i += 3) {
+      const a = indices?.[i] ?? i,
+        b = indices?.[i + 1] ?? i + 1,
+        c = indices?.[i + 2] ?? i + 2
+      shrimp.slice(position, a, b, c, kind === 8 ? 'wood' : 'rock')
       const ax = (position.getX(a) + HALF_WIDTH) / CELL_X
       const az = (position.getZ(a) + HALF_DEPTH) / CELL_Z
       const bx = (position.getX(b) + HALF_WIDTH) / CELL_X
@@ -61,9 +73,11 @@ export function buildHabitat(heights: Float32Array, parts: { mesh: THREE.Mesh }[
           if (u < 0 || v < 0 || u + v > 1) continue
           const height = (1 - u - v) * position.getY(a) + u * position.getY(b) + v * position.getY(c)
           const at = cellIndex(x, z)
+          shrimp.hit(at, height, det < 0)
           solid[at] = Math.max(solid[at], height)
         }
     }
+    shrimp.closeMesh()
   }
   // 向外扩约 1.6 cm，给鱼身的宽度留余量。可直接查表，逐帧无需射线求交。
   function expand(data: Float32Array) {
@@ -83,5 +97,10 @@ export function buildHabitat(heights: Float32Array, parts: { mesh: THREE.Mesh }[
     }
   }
   // 饲料落点使用原始表面，游鱼需要预留鱼身宽度。
-  return { floor: expand(solid), plants: expand(leaves), surface: (x, z) => heightAt(solid, x, z) }
+  return {
+    floor: expand(solid),
+    plants: expand(leaves),
+    surface: (x, z) => heightAt(solid, x, z),
+    shrimp: shrimp.finish(),
+  }
 }

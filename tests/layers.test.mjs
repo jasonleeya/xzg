@@ -78,8 +78,8 @@ test('单击精确撒一粒，稀疏随机拖动不依赖指针频率，捡起�
   assert(list.every((p) => p.x > -1.5))
 })
 const tank = { floor: () => 0.22, surface: () => 0.19 }
-test('一次只撒五粒，紧邻指定落点，缸角入水也不会穿墙', () => {
-  const batch = ration('mixed', -1.24, 0.48, () => 0.7)
+test('按指定份量撒五粒，紧邻指定落点，缸角入水也不会穿墙', () => {
+  const batch = ration('mixed', -1.24, 0.48, () => 0.7, 5)
   assert.equal(batch.length, 5)
   assert(new Set(batch.map((p) => `${p.x},${p.z}`)).size > 1)
   for (const p of batch) {
@@ -99,10 +99,10 @@ test('逐粒入水可立即追加，按各自入水时间清理，统计结束�
   const feeding = createFeeding()
   assert.equal(feeding.report(), '')
   // 固定种子让上浮时长确定：混合料 56 秒后开始下沉，95 秒全部落底。
-  for (const p of ration('mixed', 0, 0, () => 0.4)) assert(feeding.add([p]))
+  for (const p of ration('mixed', 0, 0, () => 0.4, 5)) assert(feeding.add([p]))
   assert.equal(feeding.report(), '已投 5　漂浮 4　下沉 1　落底 0　已吃 0')
   feeding.update([], 2, tank)
-  assert(feeding.add(ration('sinking', 1, 0)))
+  assert(feeding.add(ration('sinking', 1, 0, Math.random, 5)))
   assert.equal(feeding.report(), '已投 10　漂浮 4　下沉 6　落底 0　已吃 0')
   feeding.update([], 140, tank)
   assert.equal(feeding.report(), '已投 10　漂浮 0　下沉 0　落底 10　已吃 0')
@@ -111,7 +111,7 @@ test('逐粒入水可立即追加，按各自入水时间清理，统计结束�
   assert.match(feeding.report(), /清理 10$/)
   feeding.update([], 3, tank)
   assert.equal(feeding.report(), '')
-  assert(feeding.add(ration('floating', 0, 0)))
+  assert(feeding.add(ration('floating', 0, 0, Math.random, 5)))
   assert.equal(feeding.report(), '已投 5　漂浮 5　下沉 0　落底 0　已吃 0')
 })
 test('颗粒容量不足时整份拒绝，旧饲料清理后释放容量', () => {
@@ -129,7 +129,7 @@ test('颗粒容量不足时整份拒绝，旧饲料清理后释放容量', () =>
 test('饲料按类别漂浮或下沉，无鱼时停在表面，暂停时静止', () => {
   for (const kind of ['sinking', 'floating', 'mixed']) {
     const feeding = createFeeding()
-    feeding.add(ration(kind, 0, 0, () => 0.4))
+    feeding.add(ration(kind, 0, 0, () => 0.4, 5))
     assert(!feeding.add([]))
     feeding.update([], 2, tank)
     const count = feeding.pellets.filter((p) => p.state === 'floating').length

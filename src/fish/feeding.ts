@@ -26,16 +26,24 @@ export interface Pellet {
   restingFor: number
   state: 'floating' | 'sinking' | 'resting'
   eaten: boolean
+  // 虾抓牢后才获得独占权。余量按体积记录，松手后仍保留。
+  heldBy?: Grazer | null
+  remaining?: number
 }
 
 // 虾等底栖拾食者的最小状态。虾对象本身就是网格，直接暴露 position；
 // 前进方向由运动层每帧刷新，饱食度走扩展属性包，与鱼的饱食度互不相干。
 export interface Grazer extends FishWithAttributes {
-  position: { x: number; z: number }
+  position: { x: number; y?: number; z: number }
   forwardX: number
   forwardZ: number
   // 嘴到身体中心的偏移，运动层按体型换算好写回。
   mouthOffset: number
+  // 运动层给出的两只前螯夹点，使用与颗粒相同的世界坐标。
+  grip?: { x: number; y: number; z: number }
+  reach?: number
+  landed?: boolean
+  fleeing?: boolean
   target: Pellet | null
   eatingFor: number
   eatFor: number
@@ -70,6 +78,33 @@ export const FOOD_NOTICE_RANGE = Object.freeze({ small: 0.76, large: 1.04 })
 const X_LIMIT = W - 0.03,
   Z_LIMIT = D - 0.03
 const clamp = (v: number, low: number, high: number) => max(low, min(high, v))
+
+// 逃跑、移除或放弃追逐都通过这里解除关联。余粮从松手处重新下沉。
+export function releaseFood(g: Grazer) {
+  const pellet = g.target
+  if (pellet?.heldBy === g) {
+    pellet.heldBy = null
+    if (!pellet.eaten) {
+      pellet.state = 'sinking'
+      pellet.restingFor = 0
+      pelletsVersion++
+    }
+  }
+  g.target = null
+  g.eatingFor = 0
+}
+
+function withinGrip(g: Grazer, pellet: Pellet) {
+  if (g.grip) {
+    const { x, y, z } = g.grip
+    return hypot(pellet.x - x, pellet.y - y, pellet.z - z) <= min(0.029, g.reach ?? 0.018)
+  }
+  // 仅兼容没有高度的二维拾食者。游戏里的三维模型必须等前螯真正到位。
+  if (g.position.y != null || pellet.state !== 'resting') return false
+  const x = g.position.x + g.forwardX * g.mouthOffset
+  const z = g.position.z + g.forwardZ * g.mouthOffset
+  return hypot(pellet.x - x, pellet.z - z) <= feed.shrimp.grabDistance
+}
 export function setSatiety(fish: Swimmer, value: number) {
   const satiety = writeFishAttribute(fish, 'satiety', clamp(value, 0, 100))
   fish.full = satiety >= 100
@@ -113,10 +148,13 @@ export function ration(
       restingFor: 0,
       state: floats ? ('floating' as const) : ('sinking' as const),
       eaten: false,
+      heldBy: null,
+      remaining: 1,
     }
   })
 }
 export function drift(pellet: Pellet, dt: number, habitat: HabitatMap, sinkSpeed = defaults.sinkSpeed) {
+  if (pellet.heldBy) return
   const previousState = pellet.state
   pellet.age += dt
   const afloat = pellet.age < pellet.floatFor
@@ -130,8 +168,7 @@ export function drift(pellet: Pellet, dt: number, habitat: HabitatMap, sinkSpeed
       ? min(1, max(0, (pellet.age - feed.drift.fullFor) / (feed.drift.settleFor - feed.drift.fullFor)))
       : 0
     const drift = afloat
-      ? (feed.drift.floating * (1 - taper * taper * (3 - 2 * taper)) + feed.drift.settled) *
-        pellet.drift
+      ? (feed.drift.floating * (1 - taper * taper * (3 - 2 * taper)) + feed.drift.settled) * pellet.drift
       : feed.drift.sinking
     const heading = afloat ? pellet.phase : pellet.phase + 0.6 * pellet.age
     const headingZ = afloat ? heading : pellet.phase + 0.44 * pellet.age
@@ -176,7 +213,7 @@ function notice(group: Swimmer[], pellets: Pellet[], habitat: HabitatMap) {
   for (const fish of group) {
     if (fish.meal || fish.full || fish.digest > 0 || fish.feedPause > 0 || fish.wait > 0) continue
     for (const pellet of pellets) {
-      if (claimed.has(pellet) || pellet.eaten) continue
+      if (claimed.has(pellet) || pellet.eaten || pellet.heldBy) continue
       // 沉降中的颗粒会跨过鱼的高度差。给它更宽的垂直观察范围，鱼才有
       // 时间俯身追到砂面，漂浮颗粒仍保留原有的近距离发现范围。
       const baseRange = fish.small ? FOOD_NOTICE_RANGE.small : FOOD_NOTICE_RANGE.large
@@ -203,6 +240,8 @@ function notice(group: Swimmer[], pellets: Pellet[], habitat: HabitatMap) {
 }
 export function createFeeding() {
   const settings = { ...defaults }
+  const grazers = new Set<Grazer>()
+  let shrimpScan = 0
   let pellets: Pellet[] = [],
     dropped = 0,
     emptyFor = 0,
@@ -213,7 +252,7 @@ export function createFeeding() {
   }
   function add(batch: Pellet[]) {
     if (!canAdd(batch.length)) return false
-    if (!pellets.length) scan = 0
+    if (!pellets.length) scan = shrimpScan = 0
     pellets.push(...batch)
     dropped += batch.length
     pelletsVersion++
@@ -221,9 +260,11 @@ export function createFeeding() {
     return true
   }
   function clear(group: Swimmer[]) {
+    for (const g of grazers) releaseFood(g)
+    grazers.clear()
     pelletsVersion++
     pellets.length = 0
-    dropped = eaten = emptyFor = scan = 0
+    dropped = eaten = emptyFor = scan = shrimpScan = 0
     for (const fish of group) {
       fish.meal = null
       fish.swallow = 0
@@ -271,6 +312,7 @@ export function createFeeding() {
       if (
         expired(pellet) ||
         pellet.eaten ||
+        pellet.heldBy ||
         fish.chase > chaseLimit ||
         hypot(pellet.x - fish.x, pellet.z - fish.z, pellet.y - fish.y) > 1.14 ||
         (!nearRestingTarget && !visible(fish, pellet, habitat))
@@ -321,71 +363,104 @@ export function createFeeding() {
       scan = 0.12
     }
   }
-  // 虾的进食经济：饱食度衰减、锁定沉底残饵、停在食物前啃食计时。
-  // 位置与朝向由虾的运动层维护，这里只做数值与颗粒的增删。
-  // 啃食时粮留在原地——像虾抱住食物逐口吃；鱼仍可能半路抢走。
-  let shrimpScan = 0
+  // 先检查已经锁定的粮，再低频分配新目标。每个子步在虾更新夹点后调用。
   function graze(states: Grazer[], dt: number) {
-    if (dt <= 0 || !states.length) return
+    if (dt <= 0) return
+    for (const g of grazers) {
+      if (!g.target || !states.includes(g)) {
+        releaseFood(g)
+        grazers.delete(g)
+      }
+    }
+    if (!states.length) return
     shrimpScan -= dt
     for (const g of states) {
       const before = readFishAttribute(g, 'satiety', 0)
-      const satiety = writeFishAttribute(
-        g,
-        'satiety',
-        max(0, before - (dt * feed.shrimp.decay) / 60),
-      )
+      const satiety = writeFishAttribute(g, 'satiety', max(0, before - (dt * feed.shrimp.decay) / 60))
       // 满食标记看衰减前的值：刚好吃到 100% 的那一帧也算饱。
       if (before >= 100 || satiety >= 100) g.full = true
       if (g.full && satiety <= 80) g.full = false
       g.digest = max(0, g.digest - dt)
       const pellet = g.target
-      if (pellet) {
-        if (pellet.eaten || expired(pellet) || pellet.state !== 'resting') {
-          g.target = null
-          g.eatingFor = 0
-        } else {
-          const mouthX = g.position.x + g.forwardX * g.mouthOffset
-          const mouthZ = g.position.z + g.forwardZ * g.mouthOffset
-          if (hypot(pellet.x - mouthX, pellet.z - mouthZ) <= feed.shrimp.grabDistance) {
-            // 到口：停在食物前开始累计啃食时间，时长到即整粒吃完。
-            g.eatingFor += dt
-            if (g.eatingFor >= g.eatFor) {
-              pellet.eaten = true
-              eaten++
-              g.bites = (g.bites ?? 0) + 1
-              const fed = min(100, satiety + feed.shrimp.gain)
-              writeFishAttribute(g, 'satiety', fed)
-              if (fed >= 100) g.full = true
-              g.digest = feed.shrimp.digestSeconds * (0.8 + 0.4 * Math.random())
-              g.target = null
-              g.eatingFor = 0
-            }
-          } else g.eatingFor = 0
-        }
+      if (!pellet) continue
+      grazers.add(g)
+      if (
+        g.fleeing ||
+        g.full ||
+        pellet.eaten ||
+        expired(pellet) ||
+        pellet.state === 'floating' ||
+        (pellet.heldBy && pellet.heldBy !== g)
+      ) {
+        releaseFood(g)
+        continue
       }
+      if (!pellet.heldBy) {
+        if (!withinGrip(g, pellet)) continue
+        pellet.heldBy = g
+        pellet.restingFor = 0
+        pelletsVersion++
+      }
+      if (g.grip) {
+        pellet.x = g.grip.x
+        pellet.y = g.grip.y
+        pellet.z = g.grip.z
+      }
+      // 半空中只抱持，落稳后才消耗。剩余体积归颗粒所有，换虾也不会重置。
+      if (!(g.landed ?? pellet.state === 'resting')) continue
+      g.eatingFor += dt
+      pellet.remaining = max(0, (pellet.remaining ?? 1) - dt / max(0.001, g.eatFor))
+      if (pellet.remaining > 1e-8) continue
+      pellet.remaining = 0
+      pellet.eaten = true
+      eaten++
+      g.bites = (g.bites ?? 0) + 1
+      const fed = min(100, satiety + feed.shrimp.gain)
+      writeFishAttribute(g, 'satiety', fed)
+      if (fed >= 100) g.full = true
+      g.digest = feed.shrimp.digestSeconds * (0.8 + 0.4 * Math.random())
+      releaseFood(g)
+      // 本帧已经执行过 update 的压缩，直接移除以免统计和画面多留一帧。
+      const index = pellets.indexOf(pellet)
+      if (index >= 0) pellets.splice(index, 1)
+      pelletsVersion++
     }
     // 锁定新目标走低频扫描：虾移动慢，不需要每个子步都全表搜。
-    if (shrimpScan > 0) return
+    if (shrimpScan > 0 || !pellets.length) return
     shrimpScan = 0.25
+    const claimed = new Set(states.map((g) => g.target).filter(Boolean))
+    const choices: { g: Grazer; pellet: Pellet; distance: number }[] = []
     for (const g of states) {
-      if (g.target || g.full || g.digest > 0) continue
-      let best: Pellet | null = null
-      let bestDistance: number = feed.shrimp.noticeRange
+      if (g.target || g.full || g.fleeing || g.digest > 0) continue
+      const y = g.position.y ?? g.grip?.y
       for (const pellet of pellets) {
-        if (pellet.eaten || pellet.state !== 'resting') continue
-        const distance = hypot(pellet.x - g.position.x, pellet.z - g.position.z)
-        if (distance < bestDistance) {
-          bestDistance = distance
-          best = pellet
-        }
+        if (
+          pellet.eaten ||
+          expired(pellet) ||
+          pellet.heldBy ||
+          pellet.state === 'floating' ||
+          claimed.has(pellet)
+        )
+          continue
+        if (y == null && pellet.state !== 'resting') continue
+        const distance = hypot(
+          pellet.x - g.position.x,
+          pellet.y - (y ?? pellet.y),
+          pellet.z - g.position.z,
+        )
+        if (distance <= feed.shrimp.noticeRange) choices.push({ g, pellet, distance })
       }
-      if (best) {
-        g.target = best
-        const [lo, hi] = feed.shrimp.eatSeconds
-        g.eatFor = lo + (hi - lo) * Math.random()
-        g.eatingFor = 0
-      }
+    }
+    // 近的虾先选，每颗粮只吸引一只虾。真正夹住前，鱼仍可先到先吃。
+    choices.sort((a, b) => a.distance - b.distance)
+    for (const { g, pellet } of choices) {
+      if (g.target || claimed.has(pellet)) continue
+      claimed.add(pellet)
+      grazers.add(g)
+      g.target = pellet
+      const [lo, hi] = feed.shrimp.eatSeconds
+      g.eatFor = lo + (hi - lo) * Math.random()
+      g.eatingFor = 0
     }
   }
   let reportCache = ''
@@ -395,14 +470,17 @@ export function createFeeding() {
     if (reportCacheVersion === pelletsVersion) return reportCache
     reportCacheVersion = pelletsVersion
     let floating = 0,
-      resting = 0
+      resting = 0,
+      held = 0
     for (const pellet of pellets) {
-      if (pellet.state === 'floating') floating++
-      if (pellet.state === 'resting') resting++
+      if (pellet.heldBy) held++
+      else if (pellet.state === 'floating') floating++
+      else if (pellet.state === 'resting') resting++
     }
-    const sinking = pellets.length - floating - resting
+    const sinking = pellets.length - floating - resting - held
     const expiredCount = dropped - eaten - pellets.length
-    const counts = `已投 ${dropped}　漂浮 ${floating}　下沉 ${sinking}　落底 ${resting}　已吃 ${eaten}`
+    const heldText = held ? `　虾抱住 ${held}` : ''
+    const counts = `已投 ${dropped}　漂浮 ${floating}　下沉 ${sinking}　落底 ${resting}${heldText}　已吃 ${eaten}`
     reportCache = expiredCount ? counts + '　清理 ' + expiredCount : counts
     return reportCache
   }

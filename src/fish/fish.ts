@@ -191,7 +191,7 @@ export function makeFish(
     resetPosition = true
   let group: Fish[] = []
   const feeding = createFeeding()
-  const shrimp = createShrimp(scene, system, ground)
+  const shrimp = createShrimp(scene, system, ground, boundTemplates.get('shrimp'))
   const geometries = new Map<string, THREE.BufferGeometry>()
   // 每种鱼只有一个物种槽。锦鲤个体间的颜色由模型外观方案承载。
   const defaults: { id: string; params: number[] }[] = swim.map((params) => ({ params, id: 'koi' }))
@@ -284,7 +284,15 @@ export function makeFish(
   // 明暗、砂粒纹理和一点点湿润高光。基色偏虾粮的暖棕，个体色差靠
   // per-instance 颜色乘出来。
   const crumb = new Batch()
-  crumb.ellipsoid(V(), PELLET_RADIUS, PELLET_RADIUS * 0.68, PELLET_RADIUS * 0.96, [0.95, 0.5, 0.16], 2, 8)
+  crumb.ellipsoid(
+    V(),
+    PELLET_RADIUS,
+    PELLET_RADIUS * 0.68,
+    PELLET_RADIUS * 0.96,
+    [0.95, 0.5, 0.16],
+    2,
+    8,
+  )
   const foodMat = system.create()
   // 多次投喂共享同一份几何和材质，每个折射面只需绘制一批颗粒。
   const food = new THREE.InstancedMesh(crumb.mesh(foodMat).geometry, foodMat, MAX_PELLETS + MAX_LIFE)
@@ -306,13 +314,13 @@ export function makeFish(
   ]
   const tint = new THREE.Color()
   function pelletTint(phase: number) {
-    const k = ((phase * 0.6366) % 1 + 1) % 1
+    const k = (((phase * 0.6366) % 1) + 1) % 1
     if (k < 0.5) tint.lerpColors(tints[0], tints[1], k * 2)
     else tint.lerpColors(tints[1], tints[2], (k - 0.5) * 2)
     return tint
   }
   function pelletScale(phase: number) {
-    return 0.86 + 0.28 * (((phase * 0.377) % 1 + 1) % 1)
+    return 0.86 + 0.28 * ((((phase * 0.377) % 1) + 1) % 1)
   }
   const matrix = new THREE.Matrix4()
   function showPellets() {
@@ -320,7 +328,11 @@ export function makeFish(
     food.count = pellets.length
     for (let i = 0; i < pellets.length; i++) {
       const pellet = pellets[i]
-      const scale = (pellet.state === 'floating' ? 1.08 : 1) * pelletScale(pellet.phase)
+      // 余粮按体积扣减，咬过后丢回水中仍保持原来的大小。
+      const scale =
+        (pellet.state === 'floating' ? 1.08 : 1) *
+        pelletScale(pellet.phase) *
+        Math.cbrt(pellet.remaining ?? 1)
       matrix.makeScale(scale, scale, scale).setPosition(pellet.x, pellet.y, pellet.z)
       food.setMatrixAt(i, matrix)
       food.setColorAt(i, pelletTint(pellet.phase))
@@ -329,7 +341,8 @@ export function makeFish(
     for (const fish of group) {
       if (!fish.swallow) continue
       const remaining = fish.swallow / SWALLOW_TIME
-      const scale = (fish.external?.hasSpineRig ? remaining : Math.sqrt(remaining)) * pelletScale(fish.seed)
+      const scale =
+        (fish.external?.hasSpineRig ? remaining : Math.sqrt(remaining)) * pelletScale(fish.seed)
       const position = fish.external?.hasSpineRig
         ? swallowedPosition(fish, remaining, fish.external.mouthAnchor)
         : mouth(fish)
@@ -350,6 +363,7 @@ export function makeFish(
   }
   function setHabitat(next: HabitatMap) {
     habitat = next
+    shrimp.setHabitat(next)
     resetPosition = true
   }
   function update(dt: number) {
@@ -361,10 +375,11 @@ export function makeFish(
     const steps = Math.ceil(dt * 40)
     for (let i = 0; i < steps; i++) {
       feeding.update(group, dt / steps, habitat)
-      shrimp.update(dt / steps)
+      shrimp.update(dt / steps, group)
       feeding.graze(shrimp.all(), dt / steps)
       stepSchool(group, dt / steps, habitat)
     }
+    if (steps) shrimp.animate()
     for (const fish of group) {
       const { mesh } = fish
       mesh.position.set(fish.x, fish.y, fish.z)
@@ -384,6 +399,7 @@ export function makeFish(
   // 稍后 wander 恢复巡航。只动员敲击点一定半径内的鱼——半径小于缸的
   // 前后跨度，保证敲一侧时另一侧总有鱼不受惊。
   function scare(x: number, z: number, radius = feed.knock.radius) {
+    shrimp.scare(x, z, radius)
     for (const fish of group) {
       const dx = fish.x - x,
         dz = fish.z - z

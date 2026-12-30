@@ -59,6 +59,65 @@ test('迎面游动时在鱼头接触前转向，保持间距', () => {
   assert(margin > 0.24, '预判余量 ' + margin)
   assert(minGap > 0.3, '最小间距 ' + minGap)
 })
+function koiAndNeons(start, count) {
+  const koi = createSwimmer({ x: -0.32, y: 1, z: 0, yaw: 0, size: 0.48, pace: 0.24, seed: 1 })
+  const neons = Array.from({ length: count }, (_, i) =>
+    createSwimmer({
+      x: start + i * 0.045,
+      y: i ? 1 + 0.022 * Math.cos(2 * i) : 1,
+      z: (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.08,
+      yaw: Math.PI,
+      size: 0.128,
+      small: true,
+      pace: 0.35,
+      seed: 2 + 0.2 * i,
+    }),
+  )
+  const group = [koi, ...neons]
+  for (const f of group) f.nextChoice = 9
+  return group
+}
+
+test('霓虹灯鱼群近距离迎面通过，锦鲤不因小鱼减速、掉头或上下急摆', () => {
+  const group = koiAndNeons(0.08, 12)
+  const solo = koiAndNeons(0, 0)
+  const [koi] = group
+  const [reference] = solo
+  let minGap = Infinity
+  for (let i = 0; i < 180; i++) {
+    stepSchool(group, dt, tank)
+    stepSchool(solo, dt, tank)
+    assert(Math.abs(koi.y - reference.y) < 0.008)
+    assert(Math.abs(koi.pitch - reference.pitch) < 0.04)
+    assert(Math.abs(koi.yaw - reference.yaw) < 0.08)
+    assert(koi.speed > 0.94 * reference.speed)
+    for (const other of group) {
+      if (other === koi) continue
+      minGap = Math.min(minGap, Math.hypot(koi.x - other.x, koi.y - other.y, koi.z - other.z))
+    }
+  }
+  assert(minGap > 0.16, '小鱼应及时游开，最小中心间距 ' + minGap)
+})
+
+test('霓虹灯鱼会提前侧游让路，近距离追食也不会锁死方向', () => {
+  for (const feeding of [false, true]) {
+    const group = koiAndNeons(0.33, 1)
+    const [koi, neon] = group
+    group.reverse()
+    const meal = { x: -0.04, y: 1, z: 0, state: 'sinking' }
+    if (feeding) neon.meal = meal
+    let lateral = 0
+    for (let i = 0; i < 60; i++) {
+      stepSchool(group, dt, tank)
+      lateral = Math.max(lateral, Math.abs(neon.z - koi.z))
+      if (i === 11) assert(Math.abs(neon.turn) > 0.5, '相遇前应开始侧转')
+      assert(Math.hypot(koi.x - neon.x, koi.y - neon.y, koi.z - neon.z) > 0.19)
+    }
+    assert(lateral > 0.16, '绕行时应留出侧向间距')
+    if (feeding) assert.equal(neon.meal, meal)
+  }
+})
+
 test('高石前主动绕行，低坡前抬头，缸壁前提前转弯', () => {
   function against(f, floor) {
     const group = [f]
@@ -112,7 +171,7 @@ test('附近的鱼发现颗粒并吃下，吞咽后暂时停止追食', () => {
   assert.equal(f.attributes.satiety, 16)
   assert(f.swallow > 0)
   assert(f.digest >= 1 && f.digest <= 1.45)
-  assert(feeding.add(ration('mixed', f.x, f.z)))
+  assert(feeding.add(ration('mixed', f.x, f.z, Math.random, 5)))
   assert.equal(feeding.report(), '已投 7　漂浮 4　下沉 2　落底 0　已吃 1')
   for (let i = 0; i < 55; i++) {
     feeding.update(group, dt, tank)

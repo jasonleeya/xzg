@@ -76,7 +76,7 @@ test('移动瓶口不改变已投出的轨迹，暂停冻结位置，重力下�
 })
 
 test('五粒错峰入水，空中的颗粒不计龄，鱼在入水后才能发现并吃掉饲料', () => {
-  const batch = ration('floating', 0, 0, () => 0.5)
+  const batch = ration('floating', 0, 0, () => 0.5, 5)
   const airborne = release(batch, new Vector3(0, H + 0.39, 0))
   const feeding = createFeeding()
   const tank = { floor: () => 0.2 }

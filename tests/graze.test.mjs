@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createFeeding, ration } from '../src/fish/feeding.ts'
+import { createFeeding, mouth, ration, releaseFood } from '../src/fish/feeding.ts'
+import { createSwimmer } from '../src/fish/swimming.ts'
+import { feed } from '../src/config.ts'
 import { H } from '../src/water/optics.ts'
 
 const tank = { floor: () => 0.19 }
@@ -98,4 +100,150 @@ test('鱼吃剩的被虾啃过的粮不会重复入口', () => {
   const before = feeding.report()
   feeding.graze([g], 0.1)
   assert.equal(feeding.report(), before, '同粒粮不会二次计数')
+})
+
+function shrimp(x = 0, y = 0.3, z = 0) {
+  return {
+    ...grazer(x, z),
+    position: { x, y, z },
+    grip: { x: x + 0.05, y, z },
+    reach: 0.012,
+    landed: false,
+  }
+}
+
+function grain(x = 0.05, y = 0.3, z = 0) {
+  const [pellet] = ration('sinking', 0, 0, () => 0.5, 1)
+  return Object.assign(pellet, { x, y, z })
+}
+
+test('按空间距离就近分配，空中和落地食物各锁定一只虾，过高的粮不锁定', () => {
+  const f = createFeeding()
+  const near = shrimp(0.02)
+  const far = shrimp(-0.15)
+  const third = shrimp(-0.22)
+  const falling = grain(0.05, 0.37)
+  const bottom = Object.assign(grain(-0.5, 0.202), { state: 'resting' })
+  const high = grain(-0.15, 0.3 + feed.shrimp.noticeRange + 0.01)
+  f.add([high, bottom, falling])
+  f.graze([far, near, third], 0.1)
+  assert.equal(near.target, falling)
+  assert.equal(third.target, bottom)
+  assert.equal(far.target, null)
+  f.graze([far, near, third], 0.4)
+  assert.equal(far.target, null)
+})
+
+test('必须前螯三维接触才能夹住，随虾下落时不消耗，落地逐口缩小并只计数一次', () => {
+  const f = createFeeding()
+  const g = shrimp()
+  const p = grain(0.05, 0.34)
+  f.add([p])
+  f.graze([g], 0.1)
+  assert.equal(g.target, p)
+  f.graze([g], 0.1)
+  assert.equal(p.heldBy, null, '同一平面位置但高度不同，不能隔空抱粮')
+  g.grip.y = 0.335
+  f.graze([g], 0.1)
+  assert.equal(p.heldBy, g)
+  assert.equal(p.y, g.grip.y)
+  f.update([], 0.4, tank)
+  assert.equal(p.y, g.grip.y, '抱住的粮不再自行漂落')
+  g.grip = { x: -0.1, y: 0.235, z: 0.4 }
+  f.graze([g], 1)
+  assert.deepEqual({ x: p.x, y: p.y, z: p.z }, g.grip)
+  assert.equal(g.eatingFor, 0)
+  assert.equal(p.remaining, 1)
+  assert.equal(f.eaten, 0)
+  g.landed = true
+  g.eatFor = 1
+  f.graze([g], 0.25)
+  assert.equal(p.remaining, 0.75)
+  assert.equal(f.pellets.length, 1)
+  f.graze([g], 0)
+  assert.equal(p.remaining, 0.75)
+  f.graze([g], 0.75)
+  assert.equal(p.remaining, 0)
+  assert.equal(p.heldBy, null)
+  assert.equal(g.target, null)
+  assert.equal(f.pellets.length, 0)
+  f.update([], 0.1, tank)
+  f.graze([g], 0.1)
+  assert.equal(f.eaten, 1)
+  assert.equal(g.bites, 1)
+  assert.match(f.report(), /已吃 1/)
+})
+
+test('已追逐或新发现食物的鱼都不能抢走虾抱住的粮', () => {
+  const f = createFeeding()
+  const g = shrimp()
+  const p = grain()
+  f.add([p])
+  f.graze([g], 0.1)
+  f.graze([g], 0.1)
+  const fish = createSwimmer({ x: 0, y: 0.3, z: 0, yaw: 0, size: 0.2, pace: 0.3 })
+  Object.assign(g.grip, mouth(fish))
+  f.graze([g], 0.1)
+  fish.meal = p
+  fish.chase = fish.reaction = 0
+  f.update([fish], 0.1, tank)
+  assert.equal(fish.meal, null)
+  assert.equal(f.eaten, 0)
+  fish.wait = 0
+  f.update([fish], 0.2, tank)
+  assert.equal(fish.meal, null)
+  assert.equal(p.heldBy, g)
+})
+
+test('逃跑、删除和主动松手都会放下余粮，重新捡起后保留进度', () => {
+  for (const reason of ['flee', 'remove', 'release']) {
+    const f = createFeeding()
+    const g = shrimp()
+    g.landed = true
+    const p = grain()
+    f.add([p])
+    f.graze([g], 0.1)
+    g.eatFor = 1
+    f.graze([g], 0.5)
+    if (reason === 'flee') {
+      g.fleeing = true
+      f.graze([g], 0.25)
+    } else if (reason === 'remove') f.graze([], 0.1)
+    else releaseFood(g)
+    assert.equal(g.target, null)
+    assert.equal(p.heldBy, null)
+    assert.equal(p.state, 'sinking')
+    assert.equal(p.remaining, 0.5)
+    f.update([], 0.4, tank)
+    assert(p.y < 0.3)
+    const next = shrimp(p.x - 0.05, p.y, p.z)
+    next.landed = true
+    f.graze([next], 0.3)
+    next.eatFor = 1
+    f.graze([next], 0.5)
+    assert.equal(p.eaten, true)
+    assert.equal(f.eaten, 1)
+  }
+})
+
+test('清空鱼粮同步释放抱持者和仍在追逐的虾，后续不出现幽灵食物或重复统计', () => {
+  const f = createFeeding()
+  const p = grain()
+  const q = grain(0.4, 0.42)
+  const a = shrimp()
+  const b = shrimp(0.3)
+  f.add([p, q])
+  f.graze([a, b], 0.1)
+  f.graze([a, b], 0.1)
+  assert.equal(p.heldBy, a)
+  assert.equal(b.target, q)
+  f.clear([])
+  assert.equal(a.target, null)
+  assert.equal(b.target, null)
+  assert.equal(p.heldBy, null)
+  a.landed = b.landed = true
+  f.graze([a, b], 10)
+  assert.equal(f.eaten, 0)
+  assert.equal(f.report(), '')
+  assert.equal(f.pellets.length, 0)
 })

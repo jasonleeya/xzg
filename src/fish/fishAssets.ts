@@ -92,7 +92,7 @@ export async function loadFishModels(
   await Promise.all(
     Object.entries(files).map(async ([path, url]) => {
       const id = path.split('/').pop()!.slice(0, -4)
-      if (!speciesById.has(id)) {
+      if (id !== 'shrimp' && !speciesById.has(id)) {
         console.warn('鱼种目录中没有这个文件名：' + path)
         return
       }

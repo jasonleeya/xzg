@@ -32,12 +32,13 @@ function statusOf(fish: Fish) {
   return '巡航'
 }
 
-// 虾的状态：啃食、寻粮、饱食或巡航。
+// 由实际动作与持粮进度驱动。固定选中后也要持续刷新。
 function shrimpStatus(s: Shrimp) {
-  if (s.target && s.eatingFor > 0) return '进食中'
-  if (s.target) return '觅食中'
-  if (s.full) return '饱食'
-  return '巡航'
+  if (s.target?.heldBy === s) {
+    if (!s.landed) return '抱食下潜'
+    return '夹食中 · 剩 ' + Math.ceil((s.target.remaining ?? 1) * 100) + '%'
+  }
+  return s.activity
 }
 
 function escapeHtml(text: string) {
@@ -93,8 +94,8 @@ export function createInspect({
   }
 
   function setCard(key: string, html: string) {
-    if (cardKey !== key) {
-      cardKey = key
+    if (cardKey !== key + html) {
+      cardKey = key + html
       card.innerHTML = html
     }
     card.classList.add('on')
