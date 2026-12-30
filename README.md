@@ -98,12 +98,12 @@ node compare.mjs http://127.0.0.1:5173/ dist/Optics.jpg
 
 ## 文件说明
 
-- src/editor/terrain.ts 管理砂床网格与笔刷，state.js 管理历史和存档，controller.js 连接面板事件与场景，camera.js 计算干缸机位，editor.css 定义布局。
+- src/editor/terrain.ts 管理砂床网格与笔刷，state.ts 管理历史和存档，controller.ts 连接面板事件与场景，camera.ts 计算干缸机位，styles/editor.css 定义布局。
 - src/aquascape/habitat.ts 从当前石块和水草网格生成鱼能感知的高度图。src/fish/swimming.ts 处理方向、速度、鱼群、障碍和投喂决策。
-- src/editor/layers.ts 计算各层厚度，src/aquascape/bed.ts 生成剖面，src/editor/catalog.ts 与 panels.js 提供素材列表和控件。src/aquascape/pebbles.ts 使用实例化圆石，src/aquascape/driftwood.ts 生成沉木枝干。
-- src/feeder/controller.ts 管理投喂模式、缸口标记与空中颗粒，bottle.js 加载手部模型并构建饲料瓶，drop.js 计算缸口命中和下落轨迹。
+- src/editor/layers.ts 计算各层厚度，src/aquascape/bed.ts 生成剖面，src/editor/catalog.ts 与 panels.ts 提供素材列表和控件。src/aquascape/pebbles.ts 使用实例化圆石，src/aquascape/driftwood.ts 生成沉木枝干。
+- src/feeder/controller.ts 管理投喂模式、缸口标记与空中颗粒，bottle.ts 加载手部模型并构建饲料瓶，drop.ts 计算缸口命中和下落轨迹。
 - src/fish/feeding.ts 管理颗粒漂浮、下沉、视线检测、饱食度和摄食间隔。src/fish/fishMouth.ts 检查鱼唇与颗粒的接触，src/debug/panel.ts 提供开发调试面板。
-- src/hints.ts 和 src/hints.css 统一显示观察、投喂和造景提示。src/resources.ts 引入贴图、手部模型和图标，scripts/icons.mjs 为 Vite 提供图标。
+- src/hints.ts 和 src/styles/hints.css 统一显示观察、投喂和造景提示。src/resources.ts 引入贴图、手部模型和图标，scripts/icons.mjs 为 Vite 提供图标。
 - src/fish/shrimp.ts 生成底栖虾的模型和沿砂面移动的轨迹。
 - src/fish/fishSpecies.ts 维护物种列表，src/fish/fishAssets.ts 自动发现 assets/fish 中的 GLB，src/fish/modelRuntime.ts 为每条鱼实例化模型和动画。
 - src/main.ts 装配场景与渲染循环，编排投喂等模式，并设置画质上限。

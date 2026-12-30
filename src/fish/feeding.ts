@@ -90,12 +90,7 @@ export function ration(
     }
   })
 }
-export function drift(
-  pellet: Pellet,
-  dt: number,
-  habitat: HabitatMap,
-  sinkSpeed = defaults.sinkSpeed,
-) {
+export function drift(pellet: Pellet, dt: number, habitat: HabitatMap, sinkSpeed = defaults.sinkSpeed) {
   const previousState = pellet.state
   pellet.age += dt
   const afloat = pellet.age < pellet.floatFor

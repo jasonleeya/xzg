@@ -1,4 +1,4 @@
-import './panel.css'
+import '../styles/panel.css'
 import { species } from '../editor/state.ts'
 import { MIN_BITE_INTERVAL } from '../fish/feeding.ts'
 import { createMemorySampler } from './memory.ts'
