@@ -20,6 +20,7 @@
           @sliders-horizontal@
         </button>
         <button id="fullscreen" title="全屏（F）" aria-label="全屏">@corners-out@</button>
+        <button id="life" title="生物列表（L）" aria-label="生物列表" aria-pressed="false">@fish@</button>
       </nav>
     </header>
     <aside id="options" hidden>
@@ -209,6 +210,13 @@
       </div>
     </section>
     <div id="guide" aria-label="操作提示" hidden></div>
+    <aside id="lifePanel" hidden aria-label="生物列表">
+      <div class="line">
+        <strong>生物</strong><button aria-label="关闭生物列表" id="lifeClose">@x@</button>
+      </div>
+      <div id="lifeRows"></div>
+    </aside>
+    <div id="infoCard" role="status"></div>
     <svg id="brushRing" aria-hidden="true" hidden>
       <path></path>
       <circle r="2.7"></circle>

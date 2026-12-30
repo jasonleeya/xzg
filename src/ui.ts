@@ -95,6 +95,7 @@ export function createUi({
       pause(!isPaused())
     }
     if (e.code === 'KeyG' && !document.body.classList.contains('clean')) $('feed').click()
+    if (e.code === 'KeyL' && !document.body.classList.contains('clean')) $('life').click()
     if (e.code === 'KeyH') clean()
     if (e.key === 'Escape') {
       exitModes()

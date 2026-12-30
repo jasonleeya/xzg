@@ -347,6 +347,8 @@ export function makeFish(
   }
   return {
     update,
+    all: () => group,
+    shrimps: () => shrimp.all(),
     feed: feeding.add,
     canFeed: feeding.canAdd,
     setCounts,

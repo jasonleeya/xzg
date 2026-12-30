@@ -14,6 +14,7 @@ import { createFeeder } from './feeder/controller.ts'
 import { observationHints } from './hints.ts'
 import { makeParticles } from './water/particles.ts'
 import { createControls } from './controls.ts'
+import { createInspect } from './inspect.ts'
 import { createUi } from './ui.ts'
 const $ = (id) => document.getElementById(id) as FlexibleElement
 const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches
@@ -165,6 +166,14 @@ async function start() {
       isPaused: () => paused,
     })
   }
+  // 悬停检视与生物列表：悬停弹出个体信息卡，列表条目高亮物种。
+  const inspect = createInspect({
+    canvas: canvas as HTMLCanvasElement,
+    camera,
+    fishes: () => fish.all(),
+    shrimps: () => fish.shrimps(),
+    blocked: () => editor.sculpt || feeder.active,
+  })
   observationHints()
   function feedMode(active) {
     if (active === feeder.active) return
@@ -230,6 +239,7 @@ async function start() {
           mealStatus.hidden = !report
         }
       }
+      inspect.update()
       render(gl, camera, inner, system.shared)
       if (editor.sculpt) editor.refreshCursor()
     }

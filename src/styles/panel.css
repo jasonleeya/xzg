@@ -14,7 +14,7 @@
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: #51675f transparent;
+  scrollbar-color: #9db3a9 transparent;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
@@ -23,7 +23,7 @@
   min-height: 30px;
 }
 #debugPanel button:enabled:hover {
-  background: #ffffff25;
+  background: #ffffff70;
 }
 #debugPanel #debugClose {
   font:
@@ -46,13 +46,13 @@
   margin: 10px 0;
 }
 #debugPanel .debug-tabs button {
-  border: 1px solid #ffffff22;
+  border: 1px solid #16352c26;
   border-radius: 9px;
-  background: #ffffff0d;
+  background: #ffffff59;
 }
 #debugPanel .debug-tabs button[aria-selected='true'] {
   background: var(--accent);
-  color: #123729;
+  color: #eafff2;
   font-weight: 600;
 }
 #debugPanel .overview-readings b {
@@ -62,13 +62,13 @@
   display: grid;
   gap: 7px;
   margin-top: 12px;
-  color: #c0d7cd;
+  color: #52685e;
 }
 #debugPanel .debug-details div {
   display: flex;
   justify-content: space-between;
   gap: 10px;
-  border-bottom: 1px solid #ffffff14;
+  border-bottom: 1px solid #16352c1a;
   padding-bottom: 5px;
 }
 #debugPanel .debug-details b {
@@ -79,7 +79,7 @@
   margin: 11px 0 0;
   font-size: 11px;
   line-height: 1.5;
-  color: #9fb8ad;
+  color: #52685e;
 }
 #debugPanel .scope {
   margin: 10px 0;
@@ -87,10 +87,10 @@
 }
 #debugPanel .readings {
   grid-template-columns: repeat(3, 1fr);
-  background: #091a1999;
+  background: #ffffff59;
   border-radius: 12px;
   text-align: center;
-  color: #bed1ca;
+  color: #3c5349;
   font-size: 12px;
   padding: 10px 0;
 }
@@ -122,17 +122,17 @@
 }
 #debugFeeding > label span {
   width: 1em;
-  color: #c0d7cd;
+  color: #52685e;
 }
 #debugPanel input[type='number'] {
   font: inherit;
   margin-left: auto;
-  border: 1px solid #ffffff20;
+  border: 1px solid #16352c26;
   border-radius: 8px;
   height: 30px;
   width: 76px;
   cursor: text;
-  background: #243832;
+  background: #ffffff7a;
   color: var(--ink);
   text-align: right;
   padding: 0 5px;
@@ -155,15 +155,15 @@
 }
 #debugPanel #debugEmpty {
   background-color: var(--accent);
-  color: #123729;
+  color: #eafff2;
   font-weight: 600;
 }
 #debugPanel #debugEmpty:enabled:hover {
-  background-color: #deffed;
+  background-color: #3a8f6b;
 }
 #debugPanel .settings-heading,
 #debugPanel .panel-bottom {
-  border-top: 1px solid #ffffff20;
+  border-top: 1px solid #16352c20;
   padding-top: 10px;
 }
 #debugPanel .settings-heading strong {
@@ -172,10 +172,10 @@
 #debugPanel .panel-bottom {
   margin-top: 12px;
   font-size: 12px;
-  color: #bed1ca;
+  color: #3c5349;
 }
 #debugPanel #debugClearFood {
-  color: #ffd6ad;
+  color: #b06a3a;
 }
 @media (max-width: 640px), (max-height: 500px) {
   #debugPanel {

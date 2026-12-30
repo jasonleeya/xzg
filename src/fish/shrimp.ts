@@ -85,5 +85,5 @@ export function createShrimp(
       mesh.position.set(x, ground(x, z) + 0.011 + 0.002 * Math.sin(13 * t), z)
     }
   }
-  return { setCount, update }
+  return { setCount, update, all: () => group }
 }

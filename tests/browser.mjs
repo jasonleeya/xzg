@@ -127,6 +127,19 @@ await withSite(async ({ url, newPage }) => {
     await settle(1050)
     assert.equal(await p.locator('[data-view][aria-pressed=true]').getAttribute('data-view'), String(i))
   }
+  // 生物列表：点击条目高亮物种，投影标签与信息卡出现。
+  await p.click('#life')
+  await p.waitForSelector('#lifePanel:not([hidden])')
+  await p.click('#lifeRows button:first-child')
+  await p.waitForSelector('.fishTag')
+  const tags = await p.locator('.fishTag').count()
+  assert.equal(tags, 1, '点击条目应只高亮那只生物')
+  await p.waitForSelector('#infoCard.on')
+  assert((await p.textContent('#infoCard')).includes('锦鲤'))
+  await p.click('#lifeRows button:first-child')
+  await p.waitForFunction(() => document.querySelectorAll('.fishTag').length === 0)
+  await p.click('#lifeClose')
+
   await p.keyboard.press('h')
   // 界面从屏幕边缘滑出约 0.45s，等头部完全移出视口后再继续。
   await p.waitForFunction(() => {

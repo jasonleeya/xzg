@@ -11,8 +11,8 @@
   line-height: 1.5;
   pointer-events: none;
   text-align: center;
-  background: rgba(12, 28, 26, 0.6);
-  border: 1px solid #ffffff25;
+  background: rgba(238, 248, 243, 0.42);
+  border: 1px solid #16352c26;
   box-shadow: 0 4px 18px #071a1926, inset 0 1px 0 #ffffff2b;
   backdrop-filter: blur(16px) saturate(1.25);
   transition:
@@ -37,7 +37,7 @@
 #guide .context {
   color: var(--accent);
   padding-right: 16px;
-  border-right: 1px solid #ffffff40;
+  border-right: 1px solid #16352c33;
   white-space: nowrap;
 }
 #guide kbd {
@@ -46,11 +46,11 @@
     'Microsoft YaHei',
     sans-serif;
   min-width: 21px;
-  border: 1px solid #e1fff77a;
+  border: 1px solid #16352c40;
   border-bottom-width: 2px;
   border-radius: 5px;
   padding: 0 5px;
-  background: #ffffff14;
+  background: #16352c10;
   white-space: nowrap;
 }
 #guide kbd[data-mouse] {
