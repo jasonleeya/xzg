@@ -1,10 +1,21 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { MeshBasicMaterial, Vector3 } from 'three'
+import {
+  Bone,
+  BufferAttribute,
+  BufferGeometry,
+  Matrix4,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
+  Object3D,
+  Skeleton,
+  SkinnedMesh,
+  Vector3,
+} from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { createBoundFish, measureFish } from '../src/fish/modelRuntime.ts'
-import { swallowedPosition } from '../src/fish/neonFish.ts'
+import { detectSpineRig, swallowedPosition } from '../src/fish/fishRig.ts'
 import { createSwimmer, stepSchool } from '../src/fish/swimming.ts'
 import { createFeeding, ration, SWALLOW_TIME } from '../src/fish/feeding.ts'
 import { mouth, faceRotation } from '../src/fish/fishMouth.ts'
@@ -54,7 +65,7 @@ function example() {
     'neon',
     1,
   )
-  assert.equal(model.hasNeonRig, true)
+  assert.equal(model.hasSpineRig, true)
   const f = createSwimmer({ x: 0, y: 1, z: 0, yaw: 0, size: 0.2, pace: 0.35, small: true })
   f.mesh = model.mesh
   const parts = {}
@@ -158,5 +169,86 @@ test('霓虹灯鱼追食时张嘴，吞入后闭嘴，暂停时保持姿态', ()
     update(dt)
   }
   assert(Math.abs(jaw().y - closed.y) < 0.001)
+  model.dispose()
+})
+
+// —— 泛化回归：任何物种的脊柱链与 Mouth 标记，无需专属代码 ——
+
+function buildRigFish(withMouthMarker) {
+  const head = new Bone()
+  head.name = 'Head'
+  head.position.set(0.8, 0, 0)
+  const spine1 = new Bone()
+  spine1.name = 'Spine_1'
+  spine1.position.set(-0.3, 0, 0)
+  head.add(spine1)
+  const spine2 = new Bone()
+  spine2.name = 'Spine_2'
+  spine2.position.set(-0.3, 0, 0)
+  spine1.add(spine2)
+  const geometry = new BufferGeometry()
+  geometry.setAttribute(
+    'position',
+    new BufferAttribute(new Float32Array([-0.9, 0, 0, 0.9, 0, 0, 0, 0.1, 0]), 3),
+  )
+  // 三个顶点分别绑到尾骨、头骨和头骨，保证测量和驱动走真实蒙皮路径。
+  geometry.setAttribute(
+    'skinIndex',
+    new BufferAttribute(new Uint16Array([2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), 4),
+  )
+  geometry.setAttribute(
+    'skinWeight',
+    new BufferAttribute(new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]), 4),
+  )
+  const mesh = new SkinnedMesh(geometry, new MeshStandardMaterial())
+  mesh.add(head)
+  mesh.bind(new Skeleton([head, spine1, spine2]), new Matrix4())
+  const scene = new Object3D()
+  scene.add(mesh)
+  if (withMouthMarker) {
+    const mouthMarker = new Object3D()
+    mouthMarker.name = 'Mouth'
+    mouthMarker.position.set(0.9, 0.05, 0)
+    scene.add(mouthMarker)
+  }
+  return scene
+}
+
+test('任意物种的脊柱链无需专属代码即可驱动', () => {
+  const scene = buildRigFish(false)
+  const sceneRig = detectSpineRig(scene)
+  assert(sceneRig && sceneRig.spine.length === 2 && sceneRig.head && sceneRig.mouthMorph === null)
+  const model = createBoundFish(
+    { scene, animations: [], measurement: measureFish(scene), variants: [] },
+    'guppy',
+    1,
+  )
+  assert.equal(model.hasSpineRig, true)
+  // 驱动作用于克隆出的骨架，旋转检查必须读克隆体上的骨骼。
+  const rig = detectSpineRig(model.mesh)
+  const f = createSwimmer({ x: 0, y: 1, z: 0, yaw: 0, size: 0.2, pace: 0.35, small: true })
+  f.mesh = model.mesh
+  f.phase = 0
+  model.update(f, 1 / 60)
+  const rest = rig.spine[1].rotation.z
+  f.phase = Math.PI
+  model.update(f, 1 / 60)
+  assert(Math.abs(rig.spine[1].rotation.z - rest) > 0.01, '尾骨应随相位摆动')
+  model.dispose()
+})
+
+test('Mouth 标记把进食判定校准到模型嘴尖', () => {
+  const scene = buildRigFish(true)
+  const model = createBoundFish(
+    { scene, animations: [], measurement: measureFish(scene), variants: [] },
+    'guppy',
+    1,
+  )
+  model.mesh.updateMatrixWorld(true)
+  const marker = model.mesh.getObjectByName('Mouth')
+  const world = marker.getWorldPosition(new Vector3())
+  assert(Math.abs(world.x - 0.467) < 1e-6, '嘴尖 x 应落在 0.467：' + world.x)
+  assert(Math.abs(world.y + 0.0025) < 1e-6, '嘴尖 y 应对齐判定线：' + world.y)
+  assert.equal(model.mouthAnchor.x, 0.467)
   model.dispose()
 })

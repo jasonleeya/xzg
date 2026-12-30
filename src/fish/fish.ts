@@ -8,7 +8,7 @@ import { speciesById } from './fishSpecies.ts'
 import { createSwimmer, settle, stepSchool } from './swimming.ts'
 import type { Swimmer } from './swimming.ts'
 import { attachFishAttributes } from './fishAttributes.ts'
-import { swallowedPosition } from './neonFish.ts'
+import { swallowedPosition } from './fishRig.ts'
 import { createBoundFish } from './modelRuntime.ts'
 import type { BoundFish, FishTemplate } from './modelRuntime.ts'
 import type { MaterialSystem } from '../water/materials.ts'
@@ -301,8 +301,10 @@ export function makeFish(
     for (const fish of group) {
       if (!fish.swallow) continue
       const remaining = fish.swallow / SWALLOW_TIME
-      const scale = fish.external?.hasNeonRig ? remaining : Math.sqrt(remaining)
-      const position = fish.external?.hasNeonRig ? swallowedPosition(fish, remaining) : mouth(fish)
+      const scale = fish.external?.hasSpineRig ? remaining : Math.sqrt(remaining)
+      const position = fish.external?.hasSpineRig
+        ? swallowedPosition(fish, remaining, fish.external.mouthAnchor)
+        : mouth(fish)
       matrix.makeScale(scale, scale, scale).setPosition(position)
       food.setMatrixAt(food.count++, matrix)
     }

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import { speciesById } from './fishSpecies.ts'
-import { animateNeonFish, lightNeonMaterial, supportsNeonRig } from './neonFish.ts'
+import { createSpineDriver, detectSpineRig, lightNeonMaterial } from './fishRig.ts'
 import { bend } from '../water/optics.ts'
 import type { Fish } from './fish.ts'
 
@@ -12,6 +12,15 @@ export interface RefractionUniforms {
   planeOffset: { value: number }
   optics: { value: number }
   dry: { value: boolean }
+}
+
+// 顶点波动兜底的 uniforms：无骨骼无动画的模型靠它在着色器里摆尾。
+export interface WaveUniforms {
+  uPhase: { value: number }
+  uTurn: { value: number }
+  uAmp: { value: number }
+  uHeadX: { value: number }
+  uInvLen: { value: number }
 }
 
 // 一个物种的模型模板：加载一次，之后每条鱼从这里克隆。
@@ -29,27 +38,42 @@ export interface FishTemplate {
 // 几何数据和模板由所有个体共享，永不释放。
 export interface BoundFish {
   mesh: THREE.Group
-  hasNeonRig: boolean
+  // 为 true 时鱼由骨骼脊柱链程序驱动，吞咽动画沿 mouthAnchor 插值。
+  hasSpineRig: boolean
+  // 嘴尖在鱼体局部的归一化坐标（乘 fish.size 后为世界距离）。
+  mouthAnchor: { x: number; y: number }
   update(fish: Fish, dt: number): void
   dispose(): void
 }
 
 // 骨骼和形态键先改变顶点，再让各个缸面对鱼和饲料做相同的折射校正。
+// wave 传入时额外注入顶点波动（无骨骼模型的兜底运动），见 waveDeform。
 export function applyFishRefraction(
   material: THREE.Material,
   { pane, planeOffset, optics, dry }: RefractionUniforms,
+  wave?: WaveUniforms,
 ) {
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { pane, planeOffset, optics, dry })
+    Object.assign(shader.uniforms, { pane, planeOffset, optics, dry }, wave ?? {})
     shader.vertexShader =
+      (wave ? 'uniform float uPhase,uTurn,uAmp,uHeadX,uInvLen;\n' : '') +
       bend +
       shader.vertexShader.replace(
         '#include <project_vertex>',
-        `vec3 p = (modelMatrix * vec4(transformed, 1.)).xyz;
+        (wave
+          ? `{
+  float waveAxis = clamp((uHeadX - transformed.x) * uInvLen, 0.0, 1.0);
+  transformed.z += uAmp * waveAxis * waveAxis * (sin(uPhase - waveAxis * 6.0) + 0.6 * uTurn * waveAxis);
+}
+`
+          : '') +
+          `vec3 p = (modelMatrix * vec4(transformed, 1.)).xyz;
        vec4 mvPosition = viewMatrix * vec4(apparent(p), 1.);
        gl_Position = projectionMatrix * mvPosition;`,
       )
   }
+  // 波动与非波动材质的注入源码相同，靠显式缓存键区分，避免程序共享错误。
+  material.customProgramCacheKey = () => 'fish-refraction' + (wave ? '-wave' : '')
 }
 
 // 只在读取 GLB 时计算一次尺寸。保留原始根节点的变换和动画轨道。
@@ -73,11 +97,27 @@ export function createBoundFish(
   root.name = 'BoundFish_' + speciesId
   const { center, length } = template.measurement
   const { variants, animations, shared } = template
-  const hasNeonRig = speciesId === 'neon' && !animations.length && supportsNeonRig(model)
-  const updateRig = hasNeonRig ? animateNeonFish(model) : null
+  // 运动分层：Swim/Bite 动画优先；其次识别骨骼脊柱链（任意物种）；
+  // 都没有时退到顶点波动，保证任何头朝 +X 的模型导入即可游动。
+  const rig = detectSpineRig(model)
+  const mode: 'mixer' | 'spine' | 'wave' = animations.length ? 'mixer' : rig ? 'spine' : 'wave'
+  const updateRig = mode === 'spine' ? createSpineDriver(rig) : null
   const pivot = new THREE.Group()
-  // 这副骨架的原点已按进食判定校准，嘴尖在 +0.468，居中会把嘴向前推。
-  if (!hasNeonRig) pivot.position.copy(center).negate()
+  // Mouth 标记（可选空物体/骨骼）：把标记点对准进食判定的嘴尖
+  // （0.467·size），让颗粒恰好消失在模型嘴上。X/Y 对齐，Z 仍按包围盒居中。
+  const mouthMarker = model.getObjectByName('Mouth')
+  if (mouthMarker) {
+    model.updateMatrixWorld(true)
+    const marker = mouthMarker.getWorldPosition(new THREE.Vector3())
+    // pivot 在 root 缩放之内，这里全部用未缩放的模型单位：
+    // (marker + pivot) × (size / length) = 0.467 · size
+    pivot.position.set(0.467 * length - marker.x, -0.0025 * length - marker.y, -center.z)
+  } else if (speciesId === 'neon') {
+    // 项目自带的霓虹灯鱼骨架原点已按进食判定手工校准（嘴尖在 +0.468），
+    // 居中反而会把嘴向前推，维持原状。
+  } else {
+    pivot.position.copy(center).negate()
+  }
   pivot.add(model)
   root.add(pivot)
   root.scale.setScalar(size / length)
@@ -85,13 +125,24 @@ export function createBoundFish(
   const variant = variants.length ? variants[ordinal % variants.length] : null
   const skeletons = new Set<THREE.Skeleton>()
   const materials = new Map<THREE.Material, THREE.Material>()
+  // 波动兜底共用同一组 uniform 对象：逐帧改一次即可驱动全部材质。
+  const wave: WaveUniforms | undefined =
+    mode === 'wave'
+      ? {
+          uPhase: { value: ordinal * 1.618 },
+          uTurn: { value: 0 },
+          uAmp: { value: length * 0.1 },
+          uHeadX: { value: center.x + length / 2 },
+          uInvLen: { value: 1 / length },
+        }
+      : undefined
   function copyMaterial(original: THREE.Material) {
     if (materials.has(original)) return materials.get(original)
     const material = original.clone()
     const map = variant?.textures.get(material.name)
     if (map) (material as THREE.MeshStandardMaterial).map = map
-    if (hasNeonRig) lightNeonMaterial(material)
-    if (shared) applyFishRefraction(material, shared)
+    if (speciesId === 'neon') lightNeonMaterial(material)
+    if (shared) applyFishRefraction(material, shared, wave)
     materials.set(original, material)
     return material
   }
@@ -120,9 +171,15 @@ export function createBoundFish(
   let swallowing = false
   return {
     mesh: root,
-    hasNeonRig,
+    hasSpineRig: mode === 'spine',
+    mouthAnchor: mouthMarker || speciesId !== 'neon' ? { x: 0.467, y: -0.0025 } : { x: 0.44, y: -0.011 },
     update(fish, dt) {
-      if (updateRig) return updateRig(fish, dt)
+      if (mode === 'spine') return updateRig(fish, dt)
+      if (mode === 'wave') {
+        wave.uPhase.value = fish.phase
+        wave.uTurn.value = fish.turn
+        return
+      }
       if (!mixer || dt <= 0) return
       if (fish.swallow > 0 && !swallowing) biteAction?.reset().play()
       swallowing = fish.swallow > 0
