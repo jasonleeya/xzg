@@ -128,7 +128,11 @@ await withSite(async ({ url, newPage }) => {
     assert.equal(await p.locator('[data-view][aria-pressed=true]').getAttribute('data-view'), String(i))
   }
   await p.keyboard.press('h')
-  assert(!(await p.locator('header').isVisible()))
+  // 界面从屏幕边缘滑出约 0.45s，等头部完全移出视口后再继续。
+  await p.waitForFunction(() => {
+    const header = document.querySelector('header')
+    return header && header.getBoundingClientRect().bottom < 0
+  })
   await p.click('#show')
 
   // 等待射线实际命中缸口，避免在俯视镜头还在移动时误点。

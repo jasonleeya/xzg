@@ -11,10 +11,13 @@
   line-height: 1.5;
   pointer-events: none;
   text-align: center;
-  background: rgba(12, 28, 26, 0.85);
+  background: rgba(12, 28, 26, 0.6);
   border: 1px solid #ffffff25;
-  box-shadow: 0 4px 18px #071a1926;
-  backdrop-filter: blur(12px);
+  box-shadow: 0 4px 18px #071a1926, inset 0 1px 0 #ffffff2b;
+  backdrop-filter: blur(16px) saturate(1.25);
+  transition:
+    transform 0.45s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.45s cubic-bezier(0.4, 0, 0.2, 1);
   border-radius: 23px;
   padding: 8px 16px;
   font-variant-numeric: tabular-nums;
@@ -79,12 +82,18 @@
   padding: 9px 18px;
   text-wrap: balance;
 }
-.clean #guide,
-.clean #mealStatus,
 .editing #mealStatus,
 body:not(.editing):has(#note.on) #guide {
   display: none;
 }
+/* 隐藏界面：提示栏从最近的边缘滑出，保留 X 轴居中位移 */
+.clean #guide {
+  transform: translate(-50%, calc(100% + 50px));
+}
+.clean #mealStatus {
+  transform: translate(-50%, -180%);
+}
+
 @media (max-width: 820px), (max-height: 500px) {
   #mealStatus {
     top: 76px;
