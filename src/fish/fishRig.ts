@@ -1,7 +1,7 @@
 import { MathUtils, Vector3 } from 'three'
 import type * as THREE from 'three'
 import type { Fish } from './fish.ts'
-import { mouth, sway } from './fishMouth.ts'
+import { koiOpening, mouth, sway } from './fishMouth.ts'
 
 // 通用骨骼脊柱链驱动。任何模型只要按规范提供 Head + Spine_N 骨骼链
 // （见 assets/fish/README.md），无需专属代码即可获得摆尾、弯身和进食张嘴。
@@ -90,6 +90,7 @@ function swim(fish: Fish, spine: THREE.Bone[]) {
 
 function gape(fish: Fish, current: number, dt: number, mouthMorph: number | null) {
   if (dt <= 0 || mouthMorph === null) return current
+  if (fish.id === 'koi') return koiOpening(fish)
   // 在目标进入啄食距离后预张嘴。即使一帧跨过了接触点，吞咽时也能看到完全张开。
   if (fish.swallow > 0) return 1
   const target = fish.meal

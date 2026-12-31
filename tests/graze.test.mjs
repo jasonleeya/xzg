@@ -118,13 +118,13 @@ function grain(x = 0.05, y = 0.3, z = 0) {
 }
 
 test('按空间距离就近分配，空中和落地食物各锁定一只虾，过高的粮不锁定', () => {
-  const f = createFeeding()
+  const f = createFeeding(undefined, () => 0)
   const near = shrimp(0.02)
   const far = shrimp(-0.15)
   const third = shrimp(-0.22)
   const falling = grain(0.05, 0.37)
   const bottom = Object.assign(grain(-0.5, 0.202), { state: 'resting' })
-  const high = grain(-0.15, 0.3 + feed.shrimp.noticeRange + 0.01)
+  const high = grain(-0.15, 0.3 + feed.shrimp.interceptRange + 0.01)
   f.add([high, bottom, falling])
   f.graze([far, near, third], 0.1)
   assert.equal(near.target, falling)
@@ -135,7 +135,7 @@ test('按空间距离就近分配，空中和落地食物各锁定一只虾，�
 })
 
 test('必须前螯三维接触才能夹住，随虾下落时不消耗，落地逐口缩小并只计数一次', () => {
-  const f = createFeeding()
+  const f = createFeeding(undefined, () => 0)
   const g = shrimp()
   const p = grain(0.05, 0.34)
   f.add([p])
@@ -175,7 +175,7 @@ test('必须前螯三维接触才能夹住，随虾下落时不消耗，落地�
 })
 
 test('已追逐或新发现食物的鱼都不能抢走虾抱住的粮', () => {
-  const f = createFeeding()
+  const f = createFeeding(undefined, () => 0)
   const g = shrimp()
   const p = grain()
   f.add([p])
@@ -197,7 +197,7 @@ test('已追逐或新发现食物的鱼都不能抢走虾抱住的粮', () => {
 
 test('逃跑、删除和主动松手都会放下余粮，重新捡起后保留进度', () => {
   for (const reason of ['flee', 'remove', 'release']) {
-    const f = createFeeding()
+    const f = createFeeding(undefined, () => 0)
     const g = shrimp()
     g.landed = true
     const p = grain()
@@ -227,7 +227,7 @@ test('逃跑、删除和主动松手都会放下余粮，重新捡起后保留�
 })
 
 test('清空鱼粮同步释放抱持者和仍在追逐的虾，后续不出现幽灵食物或重复统计', () => {
-  const f = createFeeding()
+  const f = createFeeding(undefined, () => 0)
   const p = grain()
   const q = grain(0.4, 0.42)
   const a = shrimp()
@@ -246,4 +246,132 @@ test('清空鱼粮同步释放抱持者和仍在追逐的虾，后续不出现�
   assert.equal(f.eaten, 0)
   assert.equal(f.report(), '')
   assert.equal(f.pellets.length, 0)
+})
+test('同一勺逐粒入水只判定一次，落底仍可拾取，下一勺有独立机会', () => {
+  let rolls = 0
+  const f = createFeeding(undefined, () => (++rolls === 1 ? 0.75 : 0))
+  const g = shrimp()
+  const batch = ration('sinking', 0, 0, () => 0.5, 10)
+  for (const pellet of batch) {
+    Object.assign(pellet, { y: 0.65 })
+    f.add([pellet])
+    f.graze([g], 0.3)
+  }
+  for (let i = 0; i < 50; i++) f.graze([g], 0.25)
+  assert.equal(rolls, 1)
+  assert.equal(g.target, null)
+  batch[0].state = 'resting'
+  f.graze([g], 0.3)
+  assert.equal(g.target, batch[0])
+  f.clear([])
+  const next = grain(0.22, 0.45)
+  f.add([next])
+  f.graze([g], 0.3)
+  assert.equal(rolls, 2)
+  assert.equal(g.target, next)
+})
+test('同批中各虾独立判定，未命中不会被多颗粮反复吸引，有沉底粮则优先拾底', () => {
+  const f = createFeeding(undefined, () => 0)
+  const bottom = Object.assign(grain(0.48, 0.2), { state: 'resting' })
+  const g = shrimp()
+  f.add([grain(0.04, 0.37), bottom])
+  f.graze([g], 0.3)
+  assert.equal(g.target, bottom)
+  const h = Array.from({ length: 100 }, () => shrimp())
+  let n = 0
+  const sim = createFeeding(undefined, () => n++ / 100)
+  sim.tuning.shrimp.interceptLimit = 100
+  const many = ration('sinking', 0, 0, () => 0.5, 100)
+  for (const p of many) p.y = 0.59
+  sim.add(many)
+  for (let i = 0; i < 20; i++) sim.graze(h, 0.3)
+  assert.equal(n, 100)
+  assert.equal(h.filter((s) => s.target).length, 55)
+  assert.equal(new Set(h.map((s) => s.target).filter(Boolean)).size, 55)
+})
+test('混合粮逐粒入水只加速一粒，纯浮粮、无虾、饱食和关闭拦食保持原沉速', () => {
+  for (const mode of ['active', 'floating', 'empty', 'full', 'disabled', 'single', 'zeroSpeed']) {
+    const f = createFeeding()
+    const g = shrimp()
+    if (mode === 'full') g.full = true
+    if (mode === 'disabled') f.tuning.shrimp.interceptChance = 0
+    if (mode === 'zeroSpeed') f.settings.sinkSpeed = 0
+    const batch = ration(
+      mode === 'floating' ? 'floating' : 'mixed',
+      0,
+      0,
+      () => 0.5,
+      mode === 'single' ? 1 : 10,
+    )
+    for (const p of batch) {
+      f.add([p])
+      f.update([], 0.025, tank, mode === 'empty' ? [] : [g])
+    }
+    const quick = batch.filter((p) => p.fastRate)
+    assert.equal(quick.length, mode === 'active' ? 1 : 0, mode)
+    if (mode === 'active') assert(quick[0].y < batch[5].y && quick[0].state === 'sinking')
+  }
+})
+test('一勺只允许两只虾离底拦截，其余仍能拾取同批落底粮', () => {
+  const f = createFeeding(undefined, () => 0)
+  const sh = Array.from({ length: 8 }, () => shrimp())
+  const batch = ration('sinking', 0, 0, () => 0.5, 8)
+  for (const p of batch) p.y = 1.3
+  f.add(batch)
+  for (let i = 0; i < 8; i++) f.graze(sh, 0.3)
+  assert.equal(sh.filter((s) => s.target).length, 2)
+  for (const p of batch) Object.assign(p, { state: 'resting', y: 0.2 })
+  f.graze(sh, 0.3)
+  assert(sh.every((s) => s.target))
+})
+test('快沉粮仍能在嘴边被鱼吃掉，远处的鱼在落底后恢复追食', () => {
+  for (const close of [true, false]) {
+    const f = createFeeding(),
+      g = shrimp()
+    const fish = createSwimmer({ x: close ? -0.1 : -0.5, y: 1.68, z: 0, yaw: 0, size: 0.21, pace: 0.26 })
+    const [p] = ration('sinking', 0, 0, () => 0.5, 2)
+    Object.assign(p, { x: 0, z: 0 })
+    f.add([p])
+    f.update([fish], 0.025, tank, [g])
+    assert(p.fastRate)
+    if (close) {
+      assert.equal(fish.meal, p)
+      f.update([fish], 0.025, tank, [g])
+      assert(p.eaten)
+    } else {
+      assert(!fish.meal)
+      p.y = 0.2
+      fish.y = 0.4
+      f.update([fish], 0.15, tank, [g])
+      assert.equal(fish.meal, p)
+    }
+  }
+})
+test('饱食度靠刮藻维持，实际刮食才增加，停游、暂停和无藻时不凭空加餐', () => {
+  const f = createFeeding()
+  const g = shrimp()
+  g.satiety = 72
+  f.graze([g], 3600)
+  assert.equal(g.satiety, 25)
+  g.grazing = 1
+  f.graze([g], 60)
+  assert.equal(g.satiety, 25)
+  g.landed = true
+  f.graze([g], 0)
+  assert.equal(g.satiety, 25)
+  f.graze([g], 60)
+  assert(g.satiety > 25 && g.satiety <= 34)
+  f.graze([g], 3600)
+  assert.equal(g.satiety, 45)
+  assert.equal(g.bites, 0)
+  assert.equal(f.eaten, 0)
+  g.satiety = 85
+  f.graze([g], 60)
+  assert.equal(g.satiety, 83)
+  g.satiety = 0
+  f.graze([g], 1)
+  assert(g.satiety > 0 && g.satiety < 1)
+  g.satiety = 25
+  f.graze([g], 60, { algaeAt: () => 0 })
+  assert.equal(g.satiety, 23)
 })

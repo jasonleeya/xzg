@@ -1,4 +1,4 @@
-import { Euler, Quaternion, Vector3 } from 'three'
+import { Euler, MathUtils, Quaternion, Vector3 } from 'three'
 import type { Swimmer } from './swimming.ts'
 import type { Pellet } from './feeding.ts'
 
@@ -18,6 +18,13 @@ export function faceRotation(fish: Swimmer, rotation: Euler) {
 
 // 鱼头位于弯曲区之前。骨骼动画和进食判定共用横向位移，与 materials.js 的程序鱼一致。
 export const sway = (fish: Swimmer) => 0.009 * Math.sin((fish.phase ?? 0) + 1)
+
+// 只由成功摄食驱动。先快速张开，颗粒被吸入时达到峰值，再缓慢收唇。
+export function koiOpening(fish: Swimmer) {
+  const t = fish.biteProgress
+  if (t == null) return 0
+  return MathUtils.smoothstep(t, 0, 0.28) * (1 - MathUtils.smoothstep(t, 0.45, 1))
+}
 const rotation = new Euler()
 const orientation = new Quaternion()
 const point = new Vector3()

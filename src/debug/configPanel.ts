@@ -232,6 +232,8 @@ export function installConfigPanel(root: HTMLElement, session: ConfigSession) {
         input.type = 'number'
         input.min = String(rule[2])
         input.max = String(rule[3])
+        if (field === 'algaeReserve') input.max = String(entry.data['algaeSatietyCap'])
+        if (field === 'algaeSatietyCap') input.min = String(entry.data['algaeReserve'])
         input.step = rule[4] ? '1' : 'any'
         input.setAttribute('aria-label', entry.name + ' ' + rule[0])
         let last = String(raw)
@@ -239,6 +241,13 @@ export function installConfigPanel(root: HTMLElement, session: ConfigSession) {
         input.oninput = () => {
           if (!input.value || !input.validity.valid) return
           session.set(entry.id, field, input.valueAsNumber)
+          if (field === 'algaeReserve' || field === 'algaeSatietyCap') {
+            const lower = field === 'algaeReserve'
+            const other = body.querySelector<HTMLInputElement>(
+              lower ? '[data-field=algaeSatietyCap] input' : '[data-field=algaeReserve] input',
+            )
+            if (other) other[lower ? 'min' : 'max'] = input.value
+          }
           last = input.value
           reset.disabled = false
           refreshTag()

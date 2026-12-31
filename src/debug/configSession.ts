@@ -11,6 +11,13 @@ export const liveFields: Record<
   boldnessEffect: ['胆量影响幅度', '0–1', 0, 1],
   calmRate: ['平静恢复速度', '点/秒', 0.01, 20],
   cruiseChance: ['巡游概率', '0–1', 0, 1],
+  interceptChance: ['每批离底拦食概率', '0–1', 0, 1],
+  interceptLimit: ['每批拦食上限', '只', 1, 128, true],
+  interceptRange: ['下沉粮察觉距离', '缸内单位', 0.01, 4],
+  interceptSinkRate: ['快沉粮基础沉速', '单位/秒', 0, 0.6],
+  algaeReserve: ['藻膜维持下限', '%', 0, 100],
+  algaeSatietyCap: ['刮藻补给上限', '%', 0, 100],
+  algaeGainPerMinute: ['刮藻补给', '%/分钟', 0, 100],
   cruiseSpeed: ['巡游速度', '单位/秒', 0.01, 0.5],
   shelterCalmMultiplier: ['藏身恢复倍率', '倍', 1, 5],
   fearHideBonus: ['满惊吓躲藏增幅', '0–1', 0, 1],
@@ -72,6 +79,8 @@ export function createConfigSession(tuning: Tuning) {
       !Number.isFinite(value) ||
       value < rule[2] ||
       value > rule[3] ||
+      (field === 'algaeReserve' && value > shrimp.algaeSatietyCap) ||
+      (field === 'algaeSatietyCap' && value < shrimp.algaeReserve) ||
       (rule[4] && !Number.isInteger(value))
     )
       throw Error('调试值超出范围 ' + id + '.' + field)

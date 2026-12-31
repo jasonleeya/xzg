@@ -17,6 +17,8 @@ const identity = new Matrix4()
 // 网格取值（O(1) 查表），surface 是原始的连续双线性采样，供鱼粮落点用。
 export interface HabitatMap {
   shrimp?: ShrimpHabitat
+  // 预留给水质系统，返回当前落脚点可食藻膜丰度 0–1。缺省按正常供给。
+  algaeAt?(x: number, y: number, z: number): number
   floor(x: number, z: number): number
   plants(x: number, z: number): number
   surface(x: number, z: number): number

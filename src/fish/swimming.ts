@@ -84,6 +84,8 @@ export interface Swimmer {
   chase?: number
   reaction?: number
   swallow?: number
+  // 实际咬中后的一次开合，0 为刚碰唇，1 为闭合完成。
+  biteProgress?: number
   swallowFrom?: Pellet | null
   bites?: number
   // 受惊剩余时间（scare 写入）：期间跳过鱼群聚拢对齐，各自保持逃跑航向。

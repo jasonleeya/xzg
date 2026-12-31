@@ -236,7 +236,7 @@ test('Mouth 标记把进食判定校准到模型嘴尖', () => {
 
 // 用正式 GLB 验证动作，避免只检查骨骼名或模拟模型。
 for (const species of ['koi', 'neon']) {
-  test(species + ' 加速摆尾、转身弯曲、鱼鳍划水，进食时提前张嘴', async () => {
+  test(species + ' 加速摆尾、转身弯曲、鱼鳍划水及对应的摄食开合', async () => {
     const data =
       species === 'neon' ? bytes : await readFile(new URL('../assets/fish/koi.glb', import.meta.url))
     const { scene, animations } = await loader.parseAsync(
@@ -258,6 +258,7 @@ for (const species of ['koi', 'neon']) {
       pace: 0.28,
       small: species === 'neon',
     })
+    f.id = species
     f.nextChoice = 10
     f.mesh = model.mesh
     const { spine, skinned } = detectSpineRig(model.mesh)
@@ -304,13 +305,34 @@ for (const species of ['koi', 'neon']) {
     feeding.add([pellet])
     let early = false
     const gape = () => jaws.map((m) => m.morphTargetInfluences[m.morphTargetDictionary.MouthOpen])
+    if (species === 'koi') {
+      // 鱼粮近在嘴边却未咬中时，长时间追食也不能张嘴。
+      f.meal = pellet
+      for (let i = 0; i < 120; i++) {
+        Object.assign(pellet, mouth(f))
+        pellet.x += 0.08
+        model.update(f, dt)
+        assert(gape().every((x) => x === 0))
+      }
+      f.meal = null
+      Object.assign(pellet, { x: 0, z: 0, y: 1.688 })
+    }
     for (let i = 0; i < 240 && !f.bites; i++) {
       feeding.update(group, dt, tank)
       stepSchool(group, dt, tank)
       model.update(f, dt)
       if (f.meal && gape().every((x) => x > 0.5)) early = true
     }
-    assert(early && f.bites === 1)
+    assert.equal(f.bites, 1)
+    assert.equal(early, species === 'neon')
+    if (species === 'koi') {
+      assert(gape().every((x) => x === 0))
+      for (let i = 0; i < 4; i++) {
+        feeding.update(group, dt, tank)
+        model.update(f, dt)
+        if (i === 0) assert(gape().every((x) => x > 0 && x < 1))
+      }
+    }
     assert(gape().every((x) => x === 1))
     const still = [...gape(), stroke(), spine[4].rotation.z]
     model.update(f, 0)
@@ -320,6 +342,27 @@ for (const species of ['koi', 'neon']) {
       model.update(f, dt)
     }
     assert(gape().every((x) => x === 0))
+    if (species === 'koi') {
+      const [p, q] = ration('sinking', 0, 0, () => 0.5, 2)
+      for (const grain of [p, q]) Object.assign(grain, mouth(f), { rate: 0, drift: 0 })
+      feeding.add([p, q])
+      let peaks = 0,
+        closed = true
+      for (let i = 0; i < 70; i++) {
+        feeding.update(group, dt, tank)
+        model.update(f, dt)
+        const [value, ...rest] = gape()
+        assert(rest.every((v) => v === value))
+        if (closed && value === 1) {
+          peaks++
+          closed = false
+        }
+        if (value === 0) closed = true
+      }
+      assert.equal(f.bites, 3)
+      assert.equal(peaks, 2)
+      assert(closed)
+    }
     model.dispose()
   })
 }

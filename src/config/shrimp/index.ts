@@ -22,6 +22,16 @@ export const shrimpDefaults = {
   speedMultiplier: 1,
   satietyGain: 12,
   decay: 2,
+  // 同一批投喂，每只虾至多主动拦截一次。落底后的拾食不受此概率限制。
+  interceptChance: 0.55,
+  interceptLimit: 2,
+  interceptRange: 1.15,
+  // 每勺最多一粒快沉粮，给附近的虾一次接食机会。0 关闭。
+  interceptSinkRate: 0.28,
+  // 藻膜充足时维持的最低饱食度、刮食上限、每分钟实际刮食的补给量。
+  algaeReserve: 25,
+  algaeSatietyCap: 45,
+  algaeGainPerMinute: 9,
   digestSeconds: 9,
   noticeRange: 0.85,
   grabDistance: 0.05,
@@ -42,11 +52,25 @@ export const shrimpOverrides: Record<string, Record<string, boolean>> = {}
 function resolveShrimp(entry: ShrimpDefinition): ShrimpSpecies {
   const item = { ...shrimpDefaults, ...entry }
   checkSpecies(item)
+  if (!Number.isFinite(item.interceptSinkRate) || item.interceptSinkRate < 0)
+    throw Error(item.id + '.interceptSinkRate 应为非负数')
+  if (!Number.isSafeInteger(item.interceptLimit) || item.interceptLimit < 1)
+    throw Error(item.id + '.interceptLimit 应为正整数')
   if (!Number.isFinite(item.plantPassageCm) || item.plantPassageCm < 0)
     throw Error(item.id + '.plantPassageCm 应为非负数')
   if (Object.hasOwn(shrimpOverrides, item.id)) throw Error('虾种 ID 冲突 ' + item.id)
-  for (const field of ['cruiseChance', 'fishThreatScale', 'fearHideBonus'] as const)
+  for (const field of ['cruiseChance', 'interceptChance', 'fishThreatScale', 'fearHideBonus'] as const)
     checkFraction(item.id, field, item[field])
+  if (
+    !Number.isFinite(item.algaeReserve) ||
+    !Number.isFinite(item.algaeSatietyCap) ||
+    item.algaeReserve < 0 ||
+    item.algaeSatietyCap < item.algaeReserve ||
+    item.algaeSatietyCap > 100
+  )
+    throw Error(item.id + ' 应满足 0 ≤ algaeReserve ≤ algaeSatietyCap ≤ 100')
+  if (!Number.isFinite(item.algaeGainPerMinute) || item.algaeGainPerMinute < 0)
+    throw Error(item.id + '.algaeGainPerMinute 应为非负数')
   if (!Number.isFinite(item.shelterCalmMultiplier) || item.shelterCalmMultiplier < 1)
     throw Error(item.id + '.shelterCalmMultiplier 应不小于 1')
   if (
@@ -59,6 +83,7 @@ function resolveShrimp(entry: ShrimpDefinition): ShrimpSpecies {
     'crawlSpeed',
     'dartSpeed',
     'swimSpeed',
+    'interceptRange',
     'cruiseSpeed',
     'grabDistance',
     'digestSeconds',

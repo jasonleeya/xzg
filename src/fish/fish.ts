@@ -343,7 +343,9 @@ export function makeFish(
     // 碰唇后仍画出短暂的吞入口腔过程，低帧率下也能看见最后的接触。
     for (const fish of group) {
       if (!fish.swallow) continue
-      const remaining = fish.swallow / SWALLOW_TIME
+      // 锦鲤刚碰唇才开始张嘴，颗粒在唇边稍留，再加速缩入嘴里。
+      const fraction = fish.swallow / SWALLOW_TIME
+      const remaining = fish.id === 'koi' ? 1 - (1 - fraction) ** 2 : fraction
       const scale =
         (fish.external?.hasSpineRig ? remaining : Math.sqrt(remaining)) * pelletScale(fish.seed)
       const position = fish.external?.hasSpineRig
@@ -377,9 +379,9 @@ export function makeFish(
     // 低帧率时细分大步长，保证转向阻尼稳定。暂停时整组保持原姿态。
     const steps = Math.ceil(dt * 40)
     for (let i = 0; i < steps; i++) {
-      feeding.update(group, dt / steps, habitat)
+      feeding.update(group, dt / steps, habitat, shrimp.all())
       shrimp.update(dt / steps, group)
-      feeding.graze(shrimp.all(), dt / steps)
+      feeding.graze(shrimp.all(), dt / steps, habitat)
       stepSchool(group, dt / steps, habitat)
     }
     if (steps) shrimp.animate()

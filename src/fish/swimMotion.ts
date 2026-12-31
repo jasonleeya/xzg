@@ -2,7 +2,7 @@ import { MathUtils } from 'three'
 import type { AnimationAction, Vector3 } from 'three'
 import type { SpineRig } from './fishRig.ts'
 import type { Swimmer } from './swimming.ts'
-import { mouth } from './fishMouth.ts'
+import { koiOpening, mouth } from './fishMouth.ts'
 
 const bendShare = [0.11, 0.2, 0.26, 0.25, 0.18]
 const { clamp, damp } = MathUtils
@@ -59,12 +59,14 @@ export function createSwimMotion(rig: SpineRig, swim: AnimationAction, species: 
       for (const link of chain) link.bone.quaternion.copy(link.sample)
     },
     after(fish: Swimmer, dt: number) {
-      // 食物只在吞咽的 0.1 秒内可见，等碰到嘴才从闭口帧开始播就太晚了。
-      const distance = fish.meal ? mouth(fish).distanceTo(fish.meal as unknown as Vector3) : Infinity
-      const target = 1 - MathUtils.smoothstep(distance, 0.105, small ? 0.21 : 0.24)
-      hold = fish.swallow > 0 ? 0.09 : Math.max(0, hold - dt)
-      opening = hold > 0 ? 1 : damp(opening, target, target > opening ? 24 : 10, dt)
-      if (opening < 0.001) opening = 0
+      if (!small) opening = koiOpening(fish)
+      else {
+        const distance = fish.meal ? mouth(fish).distanceTo(fish.meal as unknown as Vector3) : Infinity
+        const target = 1 - MathUtils.smoothstep(distance, 0.105, 0.21)
+        hold = fish.swallow > 0 ? 0.09 : Math.max(0, hold - dt)
+        opening = hold > 0 ? 1 : damp(opening, target, target > opening ? 24 : 10, dt)
+        if (opening < 0.001) opening = 0
+      }
       for (const { weights, index } of jaws) weights[index] = opening
       const effort = Math.abs(steering)
       const pitch = clamp((fish.pitchVelocity ?? 0) / 1.25, -1, 1)

@@ -16,10 +16,35 @@ const tank = {
 }
 const dt = 1 / 60
 
+test('实际刮食动作能恢复饱食度，未拦截的下沉粮等落底再吃', () => {
+  const s = new Shrimp(0),
+    group = [s],
+    feeding = createFeeding(undefined, () => 0.8)
+  s.setHabitat(tank, group)
+  s.until = 120
+  const start = s.satiety
+  for (let i = 0; i < 1800; i++) {
+    s.step(dt, group, [])
+    feeding.graze(group, dt, tank)
+  }
+  assert(s.satiety > start && s.bites === 0)
+  const [food] = ration('sinking', 0, 0, () => 0.5, 1)
+  Object.assign(food, { x: s.position.x + 0.13, y: 0.66, z: s.position.z - 0.08, rate: 0.12 })
+  feeding.add([food])
+  for (let i = 0; i < 1100 && !food.eaten; i++) {
+    feeding.update([], dt, tank)
+    s.step(dt, group, [])
+    feeding.graze(group, dt, tank)
+    if (food.state === 'sinking') assert.equal(s.target, null)
+    assert.equal(s.landed, true)
+  }
+  assert(food.eaten && s.bites === 1)
+})
+
 test('半空拦截下沉粮，抱住时持续可见，落地后逐渐吃完', () => {
   const s = new Shrimp(0),
     group = [s],
-    feeding = createFeeding()
+    feeding = createFeeding(undefined, () => 0)
   s.setHabitat(tank, group)
   const [food] = ration('sinking', 0, 0, () => 0.5, 1)
   Object.assign(food, { x: s.position.x + 0.19, z: s.position.z - 0.1, y: 0.74, rate: 0.055 })

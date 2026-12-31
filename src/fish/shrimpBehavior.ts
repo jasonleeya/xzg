@@ -129,7 +129,10 @@ export class Shrimp extends Group implements Grazer {
     this.pose.clock = 11 * this.random()
     this.pose.stride = PI * 2 * this.random()
     this.position.set(1.41 * sin(ordinal * 2.4), 0, 0.43 + 0.15 * cos(ordinal * 3.1))
-    attachFishAttributes(this, { boldness: individualBoldness(cfg.id, ordinal) })
+    attachFishAttributes(this, {
+      boldness: individualBoldness(cfg.id, ordinal),
+      satiety: cfg.algaeReserve,
+    })
   }
   private random() {
     this.rng = (Math.imul(this.rng, 1664525) + 1013904223) >>> 0
@@ -142,6 +145,11 @@ export class Shrimp extends Group implements Grazer {
       !!this.h?.shelters.length &&
       (this.pendingHide || !!this.shelter || this.mode === 'hide')
     )
+  }
+  get grazing() {
+    return this.landed && (this.mode === 'hide' || this.mode === 'rest' || this.mode === 'perch')
+      ? this.pose.graze
+      : 0
   }
   get activity() {
     switch (this.mode) {
@@ -648,7 +656,7 @@ export class Shrimp extends Group implements Grazer {
     const p = this.position,
       h = this.h,
       d = distance(p, food)
-    if (this.age > 9 || d > 1.2) {
+    if (this.age > 9 || d > max(1.2, this.cfg.interceptRange + 0.05)) {
       releaseFood(this)
       this.digest = 1.8
       this.enter('land')
@@ -691,7 +699,9 @@ export class Shrimp extends Group implements Grazer {
         if (h.blocked(x, p.y + 0.032, z, 0.03)) goal.y = max(p.y + 0.15, goal.y)
       }
       const len = p.distanceTo(goal)
-      const t = min(1, (min(len * 6, this.swimSpeed) * dt) / max(len, 0.0001))
+      // 临近仍在下沉的颗粒时减少跟随滞后，保留游速上限和前螯接触判定。
+      const response = food.state === 'sinking' ? 13 : 6
+      const t = min(1, (min(len * response, this.swimSpeed) * dt) / max(len, 0.0001))
       this.fly(p.x + (goal.x - p.x) * t, p.y + (goal.y - p.y) * t, p.z + (goal.z - p.z) * t, dt)
       const pitch = clamp((goal.y - p.y) * 3.7, -0.5, 0.65)
       this.orient(a.set(dx, pitch, dz), up, dt)
