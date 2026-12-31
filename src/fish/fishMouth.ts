@@ -55,6 +55,13 @@ export function touchesLips(fish: Swimmer, pellet: Pellet, radius: number) {
   const mouthDx = point.x - 0.467 * fish.size - stretch
   const mouthDy = point.y + 0.0025 * fish.size
   const mouthDz = point.z
+  // 锦鲤张口时两唇之间也可进食。椭球随个体尺寸缩放，限制在吻部。
+  if (fish.id === 'koi' && fish.meal === pellet) {
+    const dx = (point.x - 0.467 * fish.size) / (radius + 0.049 * fish.size)
+    const dy = mouthDy / (radius + 0.049 * fish.size)
+    const dz = mouthDz / (radius + 0.06 * fish.size)
+    if (dx * dx + dy * dy + dz * dz <= 1) return true
+  }
   if ((fish.peck ?? 0) > 0.12) {
     const depth = pellet.state === 'resting' ? 0.16 : 0.08
     if (mouthDx > -0.03 && mouthDx < depth && Math.abs(mouthDy) < 0.075 && Math.abs(mouthDz) < 0.035)

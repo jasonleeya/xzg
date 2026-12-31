@@ -39,9 +39,12 @@ test('实景石木攀爬路径从砂面出发，水草随叶面晃动，低草�
   for (const kind of ['rock', 'wood', 'red', 'grass', 'fern']) {
     const plant = !['rock', 'wood'].includes(kind)
     const s = build(kind, 2, kind === 'wood' ? 1 : 0)
+    // 可翻越的岩脊在另一侧回到砂面，检验整段爬升而非仅比较终点。
     const path = s.climbs.find(
-      (p) => p[0].kind === (plant ? 'plant' : kind) && p.at(-1).y - p[0].y > 0.2,
+      (p) => p[0].kind === (plant ? 'plant' : kind) && p.some((q) => q.y - p[0].y > 0.2),
     )
+    if (kind === 'rock')
+      assert(s.climbs.some((p) => p.some((q) => q.y - p[0].y > 0.2) && p.at(-1).y - p[0].y < 0.075))
     assert(path, kind)
     for (const route of s.climbs) {
       assert.equal(route[0].y, s.ground(route[0].x, route[0].z))

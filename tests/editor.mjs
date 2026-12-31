@@ -1,6 +1,9 @@
 import { withSite } from './site.mjs'
 import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
+import { tsImport } from 'tsx/esm/api'
+const { MAX_LIFE, initialLayout, totalLife } = await tsImport('../src/editor/state.ts', import.meta.url)
+const threeLife = '3 / ' + MAX_LIFE
 
 await withSite(async ({ url, newPage }) => {
   const page = await newPage({
@@ -162,7 +165,7 @@ await withSite(async ({ url, newPage }) => {
   await click('#plus-koi')
   await click('#plus-neon')
   await click('#minus-neon')
-  assert.equal(await page.textContent('#lifeCount'), '3 / 64')
+  assert.equal(await page.textContent('#lifeCount'), threeLife)
   await snapshot('creatures')
   const saved = await state()
   assert.equal(saved.life.shrimp, 2)
@@ -175,15 +178,18 @@ await withSite(async ({ url, newPage }) => {
   await ready()
   await click('#edit')
   await click('[data-page="life"]')
-  assert.equal(await page.textContent('#lifeCount'), '3 / 64')
+  assert.equal(await page.textContent('#lifeCount'), threeLife)
   await click('#restoreLayout')
-  assert.equal(await page.textContent('#lifeCount'), '19 / 64')
+  assert.equal(await page.textContent('#lifeCount'), totalLife(initialLayout()) + ' / ' + MAX_LIFE)
   await page.setInputFiles('#import', {
     name: 'scene.json',
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(data)),
   })
-  await page.waitForFunction(() => document.querySelector('#lifeCount').textContent === '3 / 64')
+  await page.waitForFunction(
+    (expected) => document.querySelector('#lifeCount').textContent === expected,
+    threeLife,
+  )
   assert.deepEqual(await state(), saved)
   await page.setInputFiles('#import', {
     name: 'bad.json',

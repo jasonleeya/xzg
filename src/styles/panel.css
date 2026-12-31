@@ -39,21 +39,73 @@
   display: grid;
   gap: 6px;
 }
-#debugPanel .debug-tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 5px;
-  margin: 10px 0;
+#debugPanel details {
+  margin-top: 7px;
+  border-top: 1px solid var(--line);
 }
-#debugPanel .debug-tabs button {
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--tile);
-}
-#debugPanel .debug-tabs button[aria-selected='true'] {
-  background: var(--accent);
-  color: var(--deep);
+#debugPanel summary {
+  cursor: pointer;
+  font-size: 14px;
   font-weight: 600;
+  line-height: 36px;
+  user-select: none;
+}
+#debugPanel summary::marker {
+  color: var(--accent);
+}
+#debugPanel section {
+  padding-bottom: 5px;
+}
+#debugPanel .scope select {
+  min-width: 0;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+#debugConfig .scope,
+#debugFeeding .scope {
+  margin: 2px 0 10px;
+}
+#configRows {
+  margin: 8px 0;
+}
+#debugPanel .config-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  padding: 6px 0;
+  gap: 8px;
+}
+#debugPanel .config-row small {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+#debugPanel .config-row small[data-origin='species'] {
+  color: var(--accent);
+}
+#debugPanel .config-row small:is([data-origin='temporary'], [data-origin='sessionDefault']) {
+  color: var(--peach);
+}
+#debugPanel .config-row b {
+  font-weight: 500;
+  max-width: 52%;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+#debugPanel .config-source {
+  justify-content: space-between;
+}
+#debugPanel #configPath {
+  font-size: 11px;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+#debugPanel #configReset {
+  flex-shrink: 0;
+  padding-inline: 8px;
 }
 #debugPanel .overview-readings b {
   font-size: clamp(13px, 4vw, 15px);

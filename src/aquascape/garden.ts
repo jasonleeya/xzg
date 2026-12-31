@@ -1,6 +1,8 @@
+import { scenery } from '../config/scenery.ts'
 import * as THREE from 'three'
 import { buildHabitat } from './habitat.ts'
-import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
+import { stone } from './stone.ts'
+import { addPlant, plantedBanks, type PlantLibrary, type PlantRoot } from './plants.ts'
 import { Batch, V, rand, rnd, mul, mix, resetSeed } from '../geometry.ts'
 import { makeBed } from './bed.ts'
 import { makePebbles } from './pebbles.ts'
@@ -36,71 +38,6 @@ function ao(x: number, z: number) {
   }
   return max(0.26, shade)
 }
-// 三维值噪声的哈希与三线性插值。石头的凹凸、条纹都采样自它。
-const hash = (x: number, y: number, z: number) => {
-  let value = sin(x * 71.32 + y * 19.491 + z * 57.821) * 28914.75
-  return value - Math.floor(value)
-}
-function noise(x: number, y: number, z: number) {
-  const cellX = Math.floor(x),
-    cellY = Math.floor(y),
-    cellZ = Math.floor(z)
-  const smooth = (t: number) => t * t * (3 - 2 * t)
-  const fx = smooth(x - cellX),
-    fy = smooth(y - cellY),
-    fz = smooth(z - cellZ)
-  const alongX = (y: number, z: number) => hash(cellX, y, z) * (1 - fx) + hash(cellX + 1, y, z) * fx
-  return (
-    ((1 - fy) * alongX(cellY, cellZ) + fy * alongX(cellY + 1, cellZ)) * (1 - fz) +
-    ((1 - fy) * alongX(cellY, cellZ + 1) + fy * alongX(cellY + 1, cellZ + 1)) * fz
-  )
-}
-// 一块石头：把细分二十面体的顶点做噪声变形后写进批处理网格。
-// w/h/d 是三个方向的半尺寸，lean 让石身略微向一侧倾斜。
-function stone(
-  batch: Batch,
-  x: number,
-  z: number,
-  width: number,
-  height: number,
-  depth: number,
-  lean: number,
-  detail = 16,
-) {
-  batch.anchor(x, z)
-  let geo: THREE.BufferGeometry = new THREE.IcosahedronGeometry(1, detail)
-  geo.deleteAttribute('normal')
-  geo.deleteAttribute('uv')
-  geo = mergeVertices(geo)
-  const attr = geo.attributes.position,
-    offset = batch.positions.length / 3
-  const base = baseHeight(x, z) - 0.053,
-    seed = rnd(0, 20),
-    gray = rnd(0.84, 1.15)
-  const coeff = mul([0.37, 0.368, 0.353], gray)
-  const power = (t: number) => Math.sign(t) * pow(abs(t), 0.81)
-  for (let i = 0; i < attr.count; i++) {
-    // 单位球坐标经 power 压扁后得到方形轮廓的 sx/sy/sz。
-    const sx = power(attr.getX(i)),
-      sy = power(attr.getY(i)),
-      sz = power(attr.getZ(i))
-    const nU = sx * 1.6 + sy * 0.46 + seed,
-      nV = sy + 0.51 * sz,
-      nS = sz * 1.7
-    const rough =
-      (noise(nU, nV, nS) - 0.5) * 0.56 +
-      (noise(nU * 2.5, nV * 3, nS * 2) - 0.5) * 0.22 +
-      (noise(nU * 6, nV * 6, nS * 5) - 0.5) * 0.102
-    const bulge = 1 + rough - 0.21 * max(0, sy)
-    const yOffset = (sy * 0.63 + 0.37) * height * (1 + rough * 0.56)
-    const point = V(x + sx * width * bulge + lean * yOffset, base + yOffset, z + sz * depth * bulge)
-    const streak = 0.84 + 0.16 * noise(nU * 10, nV * 4, nS * 9)
-    const shadow = 0.4 + 0.6 * min(1, max(0, yOffset / height + 0.11) * 2.2)
-    batch.vertex(point, coeff, 1, shadow * streak)
-  }
-  for (let idx of geo.index.array) batch.indices.push(offset + idx)
-  geo.dispose()
-}
 function rockGroup(batch: Batch) {
   for (const [x, z, width, height, depth, lean] of rocks) stone(batch, x, z, width, height, depth, lean)
 }
@@ -115,6 +52,11 @@ function garden(batch: Batch, placement: ItemPlacement | null = null) {
     [0.16, 0.55, 0.15],
     [0.22, 0.74, 0.34],
   ]
+  const kind = placement?.kind
+  const selected =
+    kind === 'grass' || kind === 'fern' || kind === 'red' ? scenery[kind][placement.variant ?? 0] : null
+  const widthScale = selected?.widthScale ?? 1
+  const nodesPerUnit = kind === 'red' ? scenery.red[placement.variant ?? 0].nodesPerUnit : 16
   function leaf(
     root: THREE.Vector3,
     angle: number,
@@ -130,8 +72,9 @@ function garden(batch: Batch, placement: ItemPlacement | null = null) {
       dz = sin(angle),
       phase = rnd(-3, 3),
       twist = rnd(-1.32, 1.32)
+    // 背景密植区以粗网格保留轮廓，把面数留给近景模型。编辑器单株保留完整细分。
     const cols = type === 2 ? 1 : 2,
-      rows = type === 0 ? 12 : type === 2 ? 3 : 6
+      rows = type === 0 ? (placement ? 12 : 9) : type === 2 ? (placement ? 3 : 2) : placement ? 6 : 4
     const curve = type === 0 ? 0.95 : rnd(0.8, 1.56)
     batch.grid(cols, rows, (u, t) => {
       const side = u * 2 - 1
@@ -139,11 +82,7 @@ function garden(batch: Batch, placement: ItemPlacement | null = null) {
       const amp = type === 0 ? 0.063 : 0.011
       const sway = amp * sin(t * 6.9 + phase) * t
       const variantWidth =
-        (placement?.kind === 'grass'
-          ? [1, 1.85, 0.8][placement.variant ?? 0]
-          : placement?.kind === 'fern'
-            ? [1, 1.32, 0.58][placement.variant ?? 0]
-            : 1) *
+        widthScale *
         width *
         (type === 0 ? pow(1 - t, 0.56) : pow(max(0, sin(t * Math.PI)), 0.63)) *
         (1 + 0.074 * sin(t * 16))
@@ -200,7 +139,7 @@ function garden(batch: Batch, placement: ItemPlacement | null = null) {
       dz = rnd(-0.09, 0.09)
     const point = (t: number) =>
       V(x + dx * t * t + 0.042 * sin(angle + t * 5) * t, root.y + height * t, z + dz * t)
-    const count = Math.ceil(height * 16)
+    const count = Math.ceil(height * nodesPerUnit)
     for (let k = 0; k < count; k++) {
       const u = k / count,
         base = point(u),
@@ -233,19 +172,14 @@ function garden(batch: Batch, placement: ItemPlacement | null = null) {
     // 生长阶段影响株高、叶片数量和分枝，保持独立于用户设置的整体尺寸。
     const scale = size * [0.32, 0.66, 1][stage]
     if (kind === 'red') {
-      const palette = [
-        [0.85, 0.26, 0.095],
-        [0.92, 0.42, 0.11],
-        [0.58, 0.12, 0.18],
-      ]
-      stem(x, z, 0.54 * scale, palette[variant])
+      const { height, sideHeight, color } = scenery.red[variant]
+      stem(x, z, height * scale, color)
       for (let i = 0; i < stage; i++)
-        stem(x + (i === 0 ? -0.048 : 0.048) * size, z + 0.03 * size, 0.38 * scale, palette[variant])
+        stem(x + (i === 0 ? -0.048 : 0.048) * size, z + 0.03 * size, sideHeight * scale, color)
+    } else if (kind === 'grass' || kind === 'fern') {
+      const { height, leaves, color } = scenery[kind][variant]
+      tuft(x, z, height * scale, leaves[stage], kind === 'grass' ? 0 : 1, color)
     }
-    if (kind === 'grass')
-      tuft(x, z, [0.48, 0.53, 0.83][variant] * scale, [6, 14, 25][stage], 0, greens[[1, 0, 3][variant]])
-    if (kind === 'fern')
-      tuft(x, z, [0.29, 0.4, 0.47][variant] * scale, [5, 12, 22][stage], 1, greens[[2, 4, 5][variant]])
     return
   }
   // 预设布局：后景高草、中景有茎草、中前景丛生，前景铺地毯式小圆叶。
@@ -306,53 +240,76 @@ function garden(batch: Batch, placement: ItemPlacement | null = null) {
   }
 }
 // 砂面和四个剖面共享一套高度。只更新位置和法线，不反复分配网格。
-export function makeGarden(scene: THREE.Object3D, material: THREE.Material) {
+export function makeGarden(scene: THREE.Object3D, material: THREE.Material, library?: PlantLibrary) {
   resetSeed()
   const bedTerrain = makeBed(scene, material, ao)
   const updatePebbles = makePebbles(scene, material)
   // anchored：预设石景与水草的合批网格（带根部锚点，改砂时整组平移）。
   const anchored: BatchEntry[] = []
-  function build(make: (batch: Batch) => void, isPreset = false): BatchEntry {
+  function build(make: (batch: Batch, plants: PlantRoot[]) => void, isPreset = false): BatchEntry {
     const batch = new Batch()
-    make(batch)
+    const plants: PlantRoot[] = []
+    make(batch, plants)
     const mesh = batch.mesh(material, scene)
+    if (plants.length) mesh.geometry.userData.shrimpPlants = plants
     const coords = mesh.geometry.attributes.position as THREE.BufferAttribute
     const initial = coords.array.slice() as Float32Array
-    const roots = batch.roots.map(({ x, z, start }, i) => ({
-      x,
-      z,
-      start,
-      end: batch.roots[i + 1]?.start ?? initial.length,
-      base: baseHeight(x, z),
-      dy: 0,
-    }))
+    const roots = batch.roots.map(({ x, z, start }, i) => {
+      const end = batch.roots[i + 1]?.start ?? initial.length
+      const base = baseHeight(x, z)
+      let height = 0
+      if (plants.length) for (let k = start + 1; k < end; k += 3) height = max(height, initial[k] - base)
+      return { x, z, start, end, base, height, dy: NaN }
+    })
     return { mesh, roots, coords, initial, isPreset }
   }
-  anchored.push(build(rockGroup, true), build(garden, true))
+  anchored.push(
+    build(rockGroup, true),
+    build((b) => garden(b), true),
+  )
+  if (library) anchored.push(build((batch, plants) => plantedBanks(batch, plants, library), true))
+  anchored.push(build((b) => driftwood(b, { x: -1.03, z: 0.32, size: 1.04, variant: 3 }), true))
   let extras: BatchEntry[] = []
   let lastItems = ''
   function syncItems(items: ItemPlacement[]) {
     const key = JSON.stringify(items)
     if (key === lastItems) return
     lastItems = key
-    for (const { mesh } of extras) {
-      scene.remove(mesh)
-      mesh.geometry.dispose()
+    // 按存档内容复用未变化的网格，增删一株不再重建整缸。
+    const previous = new Map<string, BatchEntry[]>()
+    for (const part of extras) {
+      if (!previous.has(part.key)) previous.set(part.key, [])
+      previous.get(part.key).push(part)
     }
     extras = items.map((item) => {
+      const key = JSON.stringify(item)
+      const existing = previous.get(key)?.pop()
+      if (existing) return existing
       resetSeed(item.seed)
-      return build((batch) => {
+      const part = build((batch, plants) => {
         const { x, z, size, variant = 0, angle = 0 } = item
+        if (item.kind === 'botanical') {
+          if (!library) throw Error('水草资源尚未载入')
+          addPlant(batch, plants, library, item)
+          return
+        }
         if (item.kind === 'rock') {
-          const [width, height, depth, lean] = [
-            [0.2, 0.415, 0.16, 0.135],
-            [0.31, 0.18, 0.175, 0.04],
-            [0.16, 0.49, 0.14, 0.42],
-            [0.16, 0.35, 0.16, -0.16],
-          ][variant]
-          stone(batch, x, z, width * size, height * size, depth * size, lean, 9)
-          if (variant === 3)
-            stone(batch, x + 0.14 * size, z, 0.12 * size, 0.23 * size, 0.14 * size, 0.18, 8)
+          const { halfWidth, height, halfDepth, lean, color, companion } = scenery.rock[variant]
+          stone(batch, x, z, halfWidth * size, height * size, halfDepth * size, lean, 9, color)
+          if (companion) {
+            const { offset, halfWidth, height, halfDepth, lean } = companion
+            stone(
+              batch,
+              x + offset * size,
+              z,
+              halfWidth * size,
+              height * size,
+              halfDepth * size,
+              lean,
+              8,
+              color,
+            )
+          }
         } else if (item.kind === 'wood') driftwood(batch, item)
         else garden(batch, item)
         // 同一角度也作用于每条侧枝的根部，所有顶点限制在缸内。
@@ -379,7 +336,14 @@ export function makeGarden(scene: THREE.Object3D, material: THREE.Material) {
           root.z = pz
         }
       })
+      part.key = key
+      return part
     })
+    for (const unused of previous.values())
+      for (const { mesh } of unused) {
+        scene.remove(mesh)
+        mesh.geometry.dispose()
+      }
   }
   function update(state: GardenState, sandOnly = false) {
     const { heights, preset, items } = state
@@ -396,7 +360,10 @@ export function makeGarden(scene: THREE.Object3D, material: THREE.Material) {
         if (root.dy === dy) continue
         root.dy = dy
         moved = true
-        for (let k = root.start + 1; k < root.end; k += 3) coords.array[k] = min(1.667, initial[k] + dy)
+        // 高株接近水面时压缩整株的高度，避免只把叶尖切平。
+        const ratio = root.height > 0 ? min(1, (1.667 - root.base - dy) / root.height) : 1
+        for (let k = root.start + 1; k < root.end; k += 3)
+          coords.array[k] = min(1.667, root.base + dy + (initial[k] - root.base) * ratio)
       }
       if (moved) coords.needsUpdate = true
     }
@@ -409,14 +376,15 @@ export function makeGarden(scene: THREE.Object3D, material: THREE.Material) {
 
 // 造景批次：合批网格 + 每株的根部锚点区间 + 顶点数组快照，用于改砂后平移。
 interface BatchEntry {
+  key?: string
   mesh: THREE.Mesh
-  roots: { x: number; z: number; start: number; end: number; base: number; dy: number }[]
+  roots: { x: number; z: number; start: number; end: number; base: number; dy: number; height: number }[]
   coords: THREE.BufferAttribute
   initial: Float32Array
   isPreset: boolean
 }
 interface ItemPlacement {
-  kind: 'rock' | 'wood' | 'grass' | 'fern' | 'red'
+  kind: 'rock' | 'wood' | 'grass' | 'fern' | 'red' | 'botanical'
   x: number
   z: number
   size: number

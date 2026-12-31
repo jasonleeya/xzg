@@ -82,3 +82,64 @@ export function walkPath(h: ShrimpHabitat, from: Site, to: Site): Site[] | null 
   }
   return null
 }
+type XYZ = Site & { y: number }
+// 规划和执行使用相同的腹部、背甲净空。水草不占用硬景体积。
+export function swimClear(h: ShrimpHabitat, x: number, y: number, z: number) {
+  return (
+    abs(x) <= limitX &&
+    abs(z) <= limitZ &&
+    y >= h.ground(x, z) &&
+    !h.blocked(x, y + 0.035, z, 0.021) &&
+    !h.blocked(x, y + 0.007, z, 0.006)
+  )
+}
+
+// 从脚下逐段验证真正要游的直线，不能先假设垂直升高，再执行一条斜线。
+export function swimExit(h: ShrimpHabitat, p: XYZ, yaw: number, ceiling: number, retry = 0) {
+  const { cos, sin, min, max } = Math
+  let best: XYZ | undefined,
+    bestScore = -Infinity
+  const clearStart = swimClear(h, p.x, p.y, p.z)
+  for (const lift of [0.028, 0.115, 0.235, -0.055, 0.39]) {
+    const y = min(ceiling, p.y + lift)
+    for (let k = 0; k < 20; k++) {
+      const dir = yaw + 2.4 * k,
+        dx = cos(dir),
+        dz = sin(dir)
+      for (const run of [0.15, 0.27, 0.46, 0.68]) {
+        const x = p.x + run * dx,
+          z = p.z + run * dz
+        if (abs(x) > limitX || abs(z) > limitZ) break
+        const length = hypot(y - p.y, run)
+        const steps = ceil(length / 0.009)
+        let clear = true
+        for (let i = 1; i <= steps; i++) {
+          const t = i / steps,
+            tx = p.x + t * run * dx,
+            ty = p.y + t * (y - p.y),
+            tz = p.z + t * run * dz
+          if (swimClear(h, tx, ty, tz)) continue
+          // 贴壁起游时体积探针可能跨过表面，只允许在最初几毫米内沿外侧离开。
+          if (!clearStart && t * length < 0.04 && !h.blocked(tx, ty + 0.028, tz, 0.005)) continue
+          clear = false
+          break
+        }
+        if (!clear) continue
+        let open = openSand(h, x, z)
+        const floor = h.ground(x, z)
+        for (let v = y - 0.016; open && v > floor; v -= 0.016) open = swimClear(h, x, v, z)
+        const score =
+          (open ? 2 - abs(run - min(0.46, 0.15 + 0.12 * retry)) : run) +
+          0.055 * cos(dir - yaw) -
+          abs(lift) * 0.32
+        if (score > bestScore) {
+          bestScore = score
+          best = { x, y, z }
+        }
+        if (open && run >= min(0.46, 0.15 + 0.12 * retry)) break
+      }
+    }
+    if (bestScore > 1) break
+  }
+  return best
+}

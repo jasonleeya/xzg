@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { feed } from './config.ts'
+import { feed } from './config/game.ts'
 import { dry, disturb, H, RIM, W, D } from './water/optics.ts'
 import { dryViews, poseDryCamera } from './editor/camera.ts'
 import { createKnockFx } from './knockFx.ts'

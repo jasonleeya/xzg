@@ -1,20 +1,31 @@
 import { makeHeights, MIN_HEIGHT, MAX_HEIGHT } from './terrain.ts'
-
-import { catalog, initialPebbles, MAX_PEBBLES } from './catalog.ts'
+import { aquarium } from '../config/game.ts'
+import { catalog, initialPebbles, MAX_PEBBLES, plants } from './catalog.ts'
 import { baseLayer, materials, BASE, MAX_LAYERS, maxDepth } from './layers.ts'
 import { livestockSpecies } from '../fish/fishSpecies.ts'
 
 // 一个生物物种只对应一个种群计数，锦鲤花色由模型贴图方案表达。
 export const species = livestockSpecies
-export const MAX_LIFE = 64,
-  MAX_ITEMS = 100
-export const decorations = ['rock', 'grass', 'fern', 'red', 'wood']
+export const MAX_LIFE = aquarium.maxLife,
+  MAX_ITEMS = aquarium.maxItems
+export const decorations = ['rock', ...plants, 'wood']
 const STORAGE_KEY = 'aquarium.layout.v1'
+class LayoutLimitError extends Error {}
+function checkLimit(label: string, count: number, limit: number) {
+  if (count > limit) throw new LayoutLimitError(`${label}数量有误，存档 ${count}，上限 ${limit}`)
+}
 export const totalLife = (state: { life: Record<string, number> }) =>
   Object.values(state.life).reduce((sum, n) => sum + n, 0)
 
 export function initialLayout() {
   const heights = makeHeights()
+  const life: Record<string, number> = Object.fromEntries(species.map(({ id }) => [id, 0]))
+  let left: number = MAX_LIFE
+  for (const [id, n] of Object.entries(aquarium.initialLife)) {
+    if (!Object.hasOwn(life, id) || !Number.isSafeInteger(n) || n < 0) continue
+    life[id] = Math.min(left, n)
+    left -= life[id]
+  }
   return {
     version: 2,
     heights,
@@ -24,7 +35,7 @@ export function initialLayout() {
     preset: true,
     substrate: 0,
     items: [],
-    life: Object.fromEntries(species.map(({ id }) => [id, id === 'koi' ? 7 : id === 'neon' ? 12 : 0])),
+    life,
   }
 }
 export function serialize(state: {
@@ -57,9 +68,9 @@ export function parseLayout(text: string) {
     !data.heights.every((h) => valid(h, MIN_HEIGHT, MAX_HEIGHT))
   )
     throw Error('底砂数据有误')
+  if (!Array.isArray(data.items)) throw Error('景物数据有误')
+  checkLimit('景物', data.items.length, MAX_ITEMS)
   if (
-    !Array.isArray(data.items) ||
-    data.items.length > MAX_ITEMS ||
     !data.items.every(
       (item) =>
         decorations.includes(item?.kind) &&
@@ -85,7 +96,7 @@ export function parseLayout(text: string) {
       throw Error('生物数量有误')
     life[speciesId] += count
   }
-  if (totalLife({ life }) > MAX_LIFE) throw Error('生物数量有误')
+  checkLimit('生物', totalLife({ life }), MAX_LIFE)
   const heights = Float32Array.from(data.heights)
   const { items, preset, substrate } = data
   const layout = { version: 2, life, items, preset, substrate, heights }
@@ -93,9 +104,9 @@ export function parseLayout(text: string) {
     return { ...layout, active: 0, layers: [baseLayer(heights, substrate)], pebbles: initialPebbles() }
   }
   const { active, layers, pebbles } = data
+  if (!Array.isArray(pebbles)) throw Error('石子数据有误')
+  checkLimit('石子', pebbles.length, MAX_PEBBLES)
   if (
-    !Array.isArray(pebbles) ||
-    pebbles.length > MAX_PEBBLES ||
     !pebbles.every(
       (p) =>
         valid(p.x, -1.8, 1.8) &&
@@ -107,9 +118,9 @@ export function parseLayout(text: string) {
     )
   )
     throw Error('石子数据有误')
+  if (!Array.isArray(layers)) throw Error('底床结构有误')
+  checkLimit('底床层', layers.length, MAX_LAYERS)
   if (
-    !Array.isArray(layers) ||
-    layers.length > MAX_LAYERS ||
     !Number.isInteger(active) ||
     !valid(active, 0, layers.length - 1) ||
     layers[active]?.material !== substrate
@@ -133,14 +144,17 @@ export function parseLayout(text: string) {
   return { ...layout, active, layers, pebbles }
 }
 
-export function createHistory(storage) {
+export function createHistory(storage?: Pick<Storage, 'getItem' | 'setItem'>) {
   let current = initialLayout()
   let warning = ''
   try {
     const saved = storage?.getItem(STORAGE_KEY)
-    if (saved) current = parseLayout(saved)
-  } catch {
-    warning = '读取本地存档失败，已显示预设造景'
+    if (saved != null) current = parseLayout(saved)
+  } catch (error) {
+    // 无法载入时保留原存档，恢复容量设置并刷新后仍可读取。临时造景可手动导出。
+    const why = error instanceof LayoutLimitError ? error.message : '读取本地存档失败'
+    warning = why + '。已保留原档，暂用预设。请导出保存本次修改。'
+    storage = undefined
   }
   const past = [],
     future = []
@@ -152,7 +166,7 @@ export function createHistory(storage) {
   const commit = () => {
     if (!draft) return
     past.push(draft)
-    if (past.length > 40) past.shift()
+    if (past.length > aquarium.undoSteps) past.shift()
     draft = null
     future.length = 0
   }

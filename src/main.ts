@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { images, icons as ICONS } from './resources.ts'
+import { images, plantModel, icons as ICONS } from './resources.ts'
+import { plantLibrary } from './aquascape/plants.ts'
 import { createHistory } from './editor/state.ts'
 import { heightAt } from './editor/terrain.ts'
 import { createEditor } from './editor/controller.ts'
@@ -60,6 +61,7 @@ async function start() {
   // 鱼模型体积最大（下载加高分辨率解码），先于贴图启动，两路并行。
   const system = materialSystem({})
   const templatesPromise = loadFishModels(new GLTFLoader(), system.shared)
+  const plantsPromise = new GLTFLoader().loadAsync(plantModel).then(({ scene }) => plantLibrary(scene))
   const loader = new THREE.TextureLoader()
   const textures: Record<string, THREE.Texture> = {}
   await Promise.all(
@@ -84,7 +86,7 @@ async function start() {
   } catch {}
   const history = createHistory(storage)
   if (history.warning) notify(history.warning)
-  const garden = makeGarden(gardenGroup, system.create())
+  const garden = makeGarden(gardenGroup, system.create(), await plantsPromise)
   const ground = (x, z) => heightAt(history.state.heights, x, z)
   // 等并行加载中的鱼模型就绪，并释放 CPU 侧的贴图解码副本。
   const boundTemplates = await templatesPromise

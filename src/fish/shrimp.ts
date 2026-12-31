@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import { Batch, V, mul } from '../geometry.ts'
 import { releaseFood } from './feeding.ts'
+import { cherry } from '../config/shrimp/index.ts'
 import { Shrimp } from './shrimpBehavior.ts'
 import { createShrimpMotion } from './shrimpMotion.ts'
 import { applyFishRefraction, type FishTemplate } from './modelRuntime.ts'
@@ -66,6 +67,7 @@ export function createShrimp(
   system: MaterialSystem,
   ground: (x: number, z: number) => number,
   template?: FishTemplate,
+  profile = cherry,
 ) {
   const group: Shrimp[] = []
   const fallback = template ? null : buildShrimp().mesh(system.create())
@@ -95,7 +97,7 @@ export function createShrimp(
       for (const skeleton of skeletons) skeleton.dispose()
     }
     while (group.length < count) {
-      const s = new Shrimp(group.length)
+      const s = new Shrimp(group.length, profile)
       if (template) {
         const body = cloneSkinned(template.scene)
         // 体长 32 mm，不把触角算进尺寸。脚底在局部 Y=0。

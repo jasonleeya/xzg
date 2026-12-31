@@ -1,4 +1,6 @@
 import { withSite } from './site.mjs'
+import { tsImport } from 'tsx/esm/api'
+const { feed } = await tsImport('../src/config.ts', import.meta.url)
 import assert from 'node:assert/strict'
 
 await withSite(async ({ url, newPage }) => {
@@ -140,6 +142,16 @@ await withSite(async ({ url, newPage }) => {
   await choose('variant', 2)
   await p.mouse.click(905, 480)
   await click('[data-category=plants]')
+  await click('[data-asset=botanical]')
+  assert.equal(await p.locator('#variant option').count(), 6)
+  await choose('variant', 5)
+  await click('[data-stage="1"]')
+  await p.mouse.click(740, 344)
+  const planted = (await state()).items.at(-1)
+  assert.equal(planted.kind, 'botanical')
+  assert.equal(planted.stage, 1)
+  assert.equal(planted.variant, 5)
+  await click('#undo')
   await click('[data-asset=red]')
   await choose('variant', 1)
   await set('size', 130)
@@ -193,17 +205,27 @@ await withSite(async ({ url, newPage }) => {
   assert.equal(await p.getAttribute('#pause', 'aria-label'), '继续播放')
   assert.equal(await p.textContent('#mealStatus'), '')
   await p.mouse.click(720, 450)
-  await p.waitForFunction(() =>
-    /^已投\s+5\s+漂浮\s+4\s+下沉\s+1\s+落底\s+0\s+已吃\s+0/.test(
-      document.querySelector('#mealStatus').textContent,
-    ),
-  )
+  await p.waitForFunction((n) => {
+    const summary = document.querySelector('#mealStatus').textContent.match(/\d+/g)?.map(Number)
+    const sinking = Math.ceil(n / 5)
+    return (
+      summary?.[0] === n &&
+      summary[1] === n - sinking &&
+      summary[2] === sinking &&
+      summary[3] === 0 &&
+      summary[4] === 0
+    )
+  }, feed.portion)
   assert.equal(await p.getAttribute('#pause', 'aria-label'), '暂停动画')
   // 两次快速点击都应投粮，镜头仍停在俯视。
   await p.mouse.move(800, 450)
   await p.waitForSelector('#scene.feed-aim')
   await p.mouse.dblclick(800, 450)
-  await p.waitForFunction(() => /^已投\s+15\s/.test(document.querySelector('#mealStatus').textContent))
+  await p.waitForFunction(
+    (n) =>
+      Number(document.querySelector('#mealStatus').textContent.match(/^已投\s+(\d+)/)?.[1]) === n * 3,
+    feed.portion,
+  )
   assert.equal(await p.getAttribute('[data-view="3"]', 'aria-pressed'), 'true')
   await p.waitForSelector('#mealStatus')
   await snap('feeding-new')

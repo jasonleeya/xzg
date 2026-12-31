@@ -1,3 +1,4 @@
+import { scenery } from '../config/scenery.ts'
 import * as THREE from 'three'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { heightAt } from '../editor/terrain.ts'
@@ -29,14 +30,16 @@ export function makePebbles(scene, material) {
   mesh.frustumCulled = false
   scene.add(mesh)
   const object = new THREE.Object3D()
-  const palette = [0x827968, 0xe4d4b9, 0x566260, 0x916447, 0x49433d, 0xb19981]
+  const palettes = scenery.pebble.map((p) => p.colors.map((c) => Number.parseInt(c.slice(1), 16)))
   const color = new THREE.Color()
   return function update({ heights, pebbles }, hidden) {
     mesh.visible = !hidden && !!pebbles.length
     if (!mesh.visible) return
     mesh.count = pebbles.length
     pebbles.forEach(({ x, z, r, seed, variant }, i) => {
-      const height = r * (0.52 + 0.26 * Math.sin(seed))
+      const { heightRatio, heightVariation } = scenery.pebble[variant]
+      const palette = palettes[variant]
+      const height = r * (heightRatio + heightVariation * Math.sin(seed))
       object.position.set(x, heightAt(heights, x, z) + height * 0.58, z)
       object.rotation.set(0.1 * Math.cos(seed * 3), seed % 6.28, 0.12 * Math.sin(seed * 6))
       object.scale.set(
@@ -46,7 +49,7 @@ export function makePebbles(scene, material) {
       )
       object.updateMatrix()
       mesh.setMatrixAt(i, object.matrix)
-      color.setHex(palette[variant || Math.abs(seed) % palette.length], THREE.LinearSRGBColorSpace)
+      color.setHex(palette[Math.abs(seed) % palette.length], THREE.LinearSRGBColorSpace)
       mesh.setColorAt(i, color.multiplyScalar(0.94 + 0.16 * Math.cos(seed * 2)))
     })
     mesh.instanceMatrix.needsUpdate = true

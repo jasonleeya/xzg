@@ -1,4 +1,6 @@
 import { withSite } from './site.mjs'
+import { tsImport } from 'tsx/esm/api'
+const { feed } = await tsImport('../src/config.ts', import.meta.url)
 import { strict as assert } from 'node:assert'
 
 await withSite(async ({ url, newPage }) => {
@@ -182,15 +184,19 @@ await withSite(async ({ url, newPage }) => {
   await p.keyboard.press('4')
   await aim()
   await p.mouse.click(640, 360)
-  await p.waitForFunction(() => /^已投\s+5\s/.test(document.querySelector('#mealStatus').textContent))
+  const portion = feed.portion
+  await p.waitForFunction(
+    (n) => Number(document.querySelector('#mealStatus').textContent.match(/^已投\s+(\d+)/)?.[1]) === n,
+    portion,
+  )
   assert.match(await p.textContent('#guide'), /长按连续投喂/)
   await p.mouse.down()
   await p.waitForTimeout(900)
   await p.mouse.up()
-  await p.waitForFunction(() => {
+  await p.waitForFunction((portion) => {
     const match = document.querySelector('#mealStatus').textContent.match(/^已投\s+(\d+)/)
-    return match && Number(match[1]) >= 15
-  })
+    return match && Number(match[1]) >= portion * 3
+  }, portion)
   assert.equal(await p.getAttribute('#pause', 'aria-label'), '暂停动画')
   await p.keyboard.press('Escape')
   assert.equal(await p.getAttribute('#feed', 'aria-pressed'), 'false')
@@ -212,7 +218,7 @@ await withSite(async ({ url, newPage }) => {
   assert.equal(await p.getAttribute('#feed', 'aria-pressed'), 'false')
   assert.equal(await p.getAttribute('[data-view="1"]', 'aria-pressed'), 'true')
   const finalMealStatus = await p.textContent('#mealStatus')
-  assert(Number(finalMealStatus.match(/^已投\s+(\d+)/)?.[1]) >= 15)
+  assert(Number(finalMealStatus.match(/^已投\s+(\d+)/)?.[1]) >= portion * 3)
   assert.match(await p.textContent('#guide'), /拖动旋转/)
   await p.click('#fullscreen')
   await settle()

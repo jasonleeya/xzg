@@ -1,17 +1,17 @@
 import { Group, Matrix4, Quaternion, Vector3, MathUtils } from 'three'
-import { feed } from '../config.ts'
+import { cherry } from '../config/shrimp/index.ts'
+import { recovery } from '../config/game.ts'
 import { H, time } from '../water/optics.ts'
 import type { HabitatMap } from '../aquascape/habitat.ts'
 import { swayShrimpPoint, type ShrimpPoint, type ShrimpHabitat } from '../aquascape/shrimpHabitat.ts'
 import { releaseFood, type Grazer, type Pellet } from './feeding.ts'
 import { attachFishAttributes, type FishAttributes } from './fishAttributes.ts'
-import { limitX, limitZ, openSand, walkPath, walkable } from './shrimpPaths.ts'
+import { limitX, limitZ, openSand, swimClear, swimExit, walkPath, walkable } from './shrimpPaths.ts'
 import type { ShrimpPose } from './shrimpMotion.ts'
 import type { Swimmer } from './swimming.ts'
 
 const { PI, abs, hypot, sin, cos, atan2, min, max } = Math
 const { clamp, damp } = MathUtils
-const cfg = feed.shrimp
 const up = new Vector3(0, 1, 0),
   forward = new Vector3(),
   side = new Vector3(),
@@ -35,9 +35,11 @@ type Mode =
   | 'escape'
   | 'land'
   | 'swim'
+  | 'cruise'
 
 // position 是步足基面中心，局部 X 沿虾头，Y 指向背甲。状态不写入造景存档。
 export class Shrimp extends Group implements Grazer {
+  readonly speciesId = cherry.id
   readonly pose: ShrimpPose = {
     clock: 0,
     stride: 0,
@@ -74,12 +76,24 @@ export class Shrimp extends Group implements Grazer {
   private safeFor = 0
   private checkFish = 0
   private speed = 0
-  private crawl: number
+  private crawlFactor: number
+  private get crawl() {
+    return this.crawlFactor * this.cfg.crawlSpeed * this.cfg.speedMultiplier
+  }
+  private get swimSpeed() {
+    return this.cfg.swimSpeed * this.cfg.speedMultiplier
+  }
   private route: Site[] = []
   private shelter?: ShrimpPoint
   private climb?: ShrimpPoint[]
   private segment = 0
   private progress = 0
+  private retries = 0
+  private confinedFor = 0
+  private readonly checkpoint = new Vector3()
+  private readonly cruiseStart = new Vector3()
+  private readonly cruiseBend = new Vector3()
+  private stalled = 0
   private pendingHide = false
   private climbNext = false
   private placed = false
@@ -87,17 +101,21 @@ export class Shrimp extends Group implements Grazer {
   private escapeZ = 0
   private readonly before = new Vector3()
   private readonly swimGoal = new Vector3()
+  private afterRise?: { x: number; y: number; z: number }
   private readonly floorNormal = new Vector3()
   private readonly lastDir = new Vector3(1, 0, 0)
   private readonly lastNormal = new Vector3(0, 1, 0)
-  constructor(readonly ordinal: number) {
+  constructor(
+    readonly ordinal: number,
+    private readonly cfg = cherry,
+  ) {
     super()
     this.name = 'CherryShrimp_' + ordinal
     this.rng = ((ordinal + 1) * 1327217885) >>> 0
-    const size = 0.119 + this.random() * 0.025
+    const size = ((0.119 + this.random() * 0.025) * cfg.displayLengthCm) / 3.2
     this.scale.setScalar(size)
     this.mouthOffset = size * 0.375
-    this.crawl = cfg.crawlSpeed * (0.88 + 0.28 * this.random())
+    this.crawlFactor = 0.88 + 0.28 * this.random()
     this.heading = ordinal * 2.39996 + 0.83
     this.pose.clock = 11 * this.random()
     this.pose.stride = PI * 2 * this.random()
@@ -120,11 +138,14 @@ export class Shrimp extends Group implements Grazer {
         return this.landed ? '靠近饲料' : '游起接食'
       case 'swim':
         return '短游'
+      case 'cruise':
+        return '巡游'
       case 'land':
         return '下潜落脚'
       case 'walk':
         return this.shelter ? '寻找隐蔽处' : '爬行'
       case 'climb':
+        if (!this.landed) return '游向落脚点'
         return this.climb?.[1].kind === 'plant' ? '攀爬水草' : '攀爬造景'
       case 'hide':
         return this.pose.groom > 0.5 ? '藏身梳理' : this.pose.graze > 0.5 ? '隐蔽刮食' : '躲藏'
@@ -133,6 +154,7 @@ export class Shrimp extends Group implements Grazer {
     }
   }
   private enter(mode: Mode, seconds = 0) {
+    if (mode !== 'swim') this.afterRise = undefined
     this.mode = mode
     this.age = 0
     this.until = seconds
@@ -147,6 +169,8 @@ export class Shrimp extends Group implements Grazer {
     const h = this.h,
       p = this.position
     this.route = []
+    this.retries = this.confinedFor = 0
+    this.stalled = 0
     this.climb = this.shelter = undefined
     this.pendingHide = false
     // 初次布置让部分个体隐蔽，另一些沿可见的前景开始探索。之后只在造景变化时重新落脚。
@@ -194,6 +218,7 @@ export class Shrimp extends Group implements Grazer {
     this.pendingHide = false
     this.shelter = undefined
     this.climb = undefined
+    if (!hide && !this.climbNext && this.random() < this.cfg.cruiseChance && this.beginCruise()) return
     const climb = !hide && h.climbs.length && (this.climbNext || this.random() < 0.57)
     this.climbNext = false
     const choices = hide ? h.shelters : climb ? h.climbs.map((path) => path[0]) : []
@@ -202,7 +227,7 @@ export class Shrimp extends Group implements Grazer {
         .map((spot, i) => {
           const d = distance(p, spot)
           // 更爱水草与悬挑下的空隙；避免一群虾堆在同一处。
-          const preference = hide && spot.kind === 'base' ? 0.17 : 0
+          const preference = (hide && spot.kind === 'base' ? 0.17 : 0) + (hide && d < 0.085 ? 0.24 : 0)
           const busy = others.some(
             (s) =>
               s !== this &&
@@ -238,7 +263,9 @@ export class Shrimp extends Group implements Grazer {
       }
       return
     }
-    this.enter('rest', 1.5)
+    // 石脚之间有时只有一小块可落脚的砂面，任何步行目标都不可达。
+    // 不再每隔 1.5 秒原地重新休息，优先游出间隙。
+    if (!this.depart() && !this.attachSurface()) this.enter('rest', 1.5)
   }
   // 先求足下的切平面，再对姿态插值；从水平砂面过渡到竖直树干时不会整只弹起。
   private orient(dir: Vector3, n: Vector3, dt: number) {
@@ -284,7 +311,7 @@ export class Shrimp extends Group implements Grazer {
     if (this.route.length) return
     this.speed = 0
     if (this.shelter) {
-      const [lo, hi] = cfg.shelterSeconds
+      const [lo, hi] = this.cfg.shelterSeconds
       this.enter('hide', lo + (hi - lo) * this.random())
     } else if (this.climb) {
       this.segment = 0
@@ -307,6 +334,16 @@ export class Shrimp extends Group implements Grazer {
         }
         travel -= left
         if (this.segment === path.length - 2) {
+          const dest = path.at(-1)!
+          if (abs(dest.y - this.h.ground(dest.x, dest.z)) < 0.003 && openSand(this.h, dest.x, dest.z)) {
+            this.position.set(dest.x, dest.y, dest.z)
+            this.pendingHide = true
+            this.retries = 0
+            this.climb = undefined
+            this.enter('rest', 0.6)
+            this.onSand(dt)
+            return
+          }
           this.enter('perch', 2.5 + this.random() * 4)
           this.progress = 1
           break
@@ -321,6 +358,9 @@ export class Shrimp extends Group implements Grazer {
     swayShrimpPoint(v, time.value, a)
     swayShrimpPoint(w, time.value, b)
     this.position.lerpVectors(a, b, u)
+    this.landed =
+      v.kind !== 'plant' ||
+      this.position.y - this.h.ground(this.position.x, this.position.z) >= this.cfg.plantPassageCm / 25
     this.lastDir.subVectors(b, a).normalize()
     this.lastNormal
       .set(v.nx + (w.nx - v.nx) * u, v.ny + (w.ny - v.ny) * u, v.nz + (w.nz - v.nz) * u)
@@ -328,14 +368,155 @@ export class Shrimp extends Group implements Grazer {
     this.orient(this.lastDir, this.lastNormal, dt)
     if (hypot(this.lastDir.x, this.lastDir.z) > 0.1) this.heading = atan2(this.lastDir.z, this.lastDir.x)
     if (this.mode === 'perch' && this.age > this.until) {
-      // 从叶尖或石顶蹬离，向原来的砂面方向自由下潜。
-      const base = path[0],
-        p = this.position
-      this.swimGoal.set(base.x, min(H - 0.085, max(p.y + 0.08, base.y + 0.15)), base.z)
-      this.climb = undefined
-      this.landed = false
-      this.enter('swim', 1.65)
+      // 有可走的背坡就沿着背坡下行，陡直叶茎和断面也能贴面退回。
+      if (
+        this.random() < 0.52 ||
+        !swimClear(this.h, this.position.x, this.position.y, this.position.z) ||
+        !this.depart()
+      ) {
+        const down = path.slice().reverse()
+        this.climb = down
+        this.segment = 0
+        this.progress = 0
+        this.landed = true
+        this.enter('climb')
+      }
     }
+  }
+  // 巡游路线独立于惊逃和追食。先沿弧线采样净空，跨过草丛后缓缓落回砂面。
+  private cruisePoint(t: number, out: Vector3) {
+    return out
+      .copy(this.cruiseStart)
+      .multiplyScalar((1 - t) ** 2)
+      .addScaledVector(this.cruiseBend, 2 * t * (1 - t))
+      .addScaledVector(this.swimGoal, t * t)
+  }
+  private beginCruise() {
+    const p = this.position,
+      h = this.h
+    if (!swimClear(h, p.x, p.y, p.z)) return false
+    this.cruiseStart.copy(p)
+    for (let i = 0; i < 12; i++) {
+      const yaw = this.heading + (this.random() - 0.5) * (i < 4 ? 1.7 : 6.28)
+      const run = 0.34 + this.random() * 0.45,
+        dx = cos(yaw),
+        dz = sin(yaw)
+      const x = p.x + dx * run,
+        z = p.z + dz * run
+      if (!openSand(h, x, z)) continue
+      const end = h.ground(x, z)
+      this.swimGoal.set(x, end + 0.035, z)
+      const bend = (this.random() - 0.5) * run * 0.7
+      this.cruiseBend.set(
+        (p.x + x) * 0.5 - dz * bend,
+        min(H - 0.08, max(end, p.y) + 0.26 + this.random() * 0.36),
+        (p.z + z) * 0.5 + dx * bend,
+      )
+      let length = 0,
+        clear = true
+      b.copy(p)
+      for (let j = 1; j <= 80; j++) {
+        this.cruisePoint(j / 80, a)
+        if (!swimClear(h, a.x, a.y, a.z)) {
+          clear = false
+          break
+        }
+        length += a.distanceTo(b)
+        b.copy(a)
+      }
+      if (!clear || !swimClear(h, x, end + 0.017, z)) continue
+      this.landed = false
+      this.speed = 0
+      this.pendingHide = true
+      this.enter('cruise', length / (this.cfg.cruiseSpeed * this.cfg.speedMultiplier))
+      return true
+    }
+    return false
+  }
+  private cruise(dt: number) {
+    const u = min(1, this.age / this.until)
+    const t = u * u * (3 - 2 * u)
+    this.cruisePoint(t, a)
+    if (!swimClear(this.h, a.x, a.y, a.z)) {
+      if (!this.depart()) this.enter('land')
+      return
+    }
+    this.position.copy(a)
+    a.lerpVectors(this.cruiseBend, this.swimGoal, t).sub(
+      b.lerpVectors(this.cruiseStart, this.cruiseBend, t),
+    )
+    this.turn(atan2(a.z, a.x), dt, 4)
+    this.orient(
+      a.set(cos(this.heading), clamp(a.y / max(0.04, hypot(a.x, a.z)), -0.55, 0.55), sin(this.heading)),
+      up,
+      dt,
+    )
+    if (u >= 1) this.enter('land')
+  }
+  private depart() {
+    const out = swimExit(
+      this.h,
+      this.position,
+      this.heading + 2.4 * this.retries,
+      H - 0.073,
+      this.retries,
+    )
+    this.afterRise = undefined
+    if (out) this.swimGoal.copy(out)
+    else {
+      // 直线出不去时探测头顶的水柱。先确认第二段出口，避免盲目上浮又落回原处。
+      const { x, y, z } = this.position
+      for (let i = 1; y + 0.01 * i < H - 0.073; i++) {
+        const rise = y + 0.01 * i
+        if (!swimClear(this.h, x, rise, z)) break
+        if (i % 12) continue
+        const exit = swimExit(this.h, { x, y: rise, z }, this.heading, H - 0.073, this.retries)
+        if (!exit) continue
+        this.afterRise = exit
+        this.swimGoal.set(x, rise, z)
+        break
+      }
+      if (!this.afterRise) return false
+    }
+    this.stalled = 0
+    this.landed = false
+    this.climb = undefined
+    this.enter('swim', 0.65 + (this.position.distanceTo(this.swimGoal) / this.swimSpeed) * 1.6)
+    return true
+  }
+  // 碰到凸缘先试着贴住最近的真实网格，沿连续的表面和法线向下爬。
+  private attachSurface() {
+    const p = this.position
+    const passage = this.cfg.plantPassageCm / 25
+    const underLeaves = p.y - this.h.ground(p.x, p.z) < passage
+    let best = 0.069,
+      index = 0,
+      route: ShrimpPoint[] | undefined
+    for (const path of this.h.climbs) {
+      if (path[0].kind === 'plant' && underLeaves) continue
+      for (let j = 1; j < path.length; j++) {
+        const q = path[j]
+        if (q.kind === 'plant' && q.y - this.h.ground(q.x, q.z) < passage) continue
+        if (abs(q.x - p.x) > best || abs(q.z - p.z) > best || q.y > p.y + 0.026) continue
+        const d = hypot(q.x - p.x, q.z - p.z, q.y - p.y)
+        if (
+          d >= best ||
+          this.h.blocked((q.x + p.x) * 0.5, (q.y + p.y) * 0.5 + 0.025, (q.z + p.z) * 0.5, 0.009)
+        )
+          continue
+        best = d
+        index = j
+        route = path
+      }
+    }
+    if (!route) return false
+    const path = route.slice(0, index + 1).reverse()
+    if (best > 0.0005) path.unshift({ x: p.x, y: p.y, z: p.z, nx: 0, ny: 1, nz: 0, kind: path[0].kind })
+    this.climb = path
+    this.segment = this.progress = 0
+    this.landed = true
+    this.enter('climb')
+    return true
   }
   // 身体在脚底上方，硬景检测要留出背甲的净空。低草不进入实心体积。
   private fly(x: number, y: number, z: number, dt: number) {
@@ -344,7 +525,7 @@ export class Shrimp extends Group implements Grazer {
     x = clamp(x, -limitX, limitX)
     z = clamp(z, -limitZ, limitZ)
     y = clamp(y, h.ground(x, z), H - 0.073)
-    if (!h.blocked(x, y + 0.035, z, 0.021) && !h.blocked(x, y + 0.007, z, 0.006)) {
+    if (swimClear(h, x, y, z)) {
       p.set(x, y, z)
       return true
     }
@@ -376,8 +557,6 @@ export class Shrimp extends Group implements Grazer {
     if (!h.blocked(x, p.y + 0.034, z, 0.022) && !h.blocked(x, p.y + 0.008, z, 0.006)) {
       p.x = x
       p.z = z
-    } else if (p.y < H - 0.08 && !h.blocked(p.x, p.y + 0.045, p.z, 0.023)) {
-      p.y += 0.19 * dt
     }
     return false
   }
@@ -389,13 +568,13 @@ export class Shrimp extends Group implements Grazer {
       d = hypot(dx, dz)
     const len = hypot(d, dy)
     if (d > 0.004) this.turn(atan2(dz, dx), dt, 5.4)
-    this.speed = damp(this.speed, min(cfg.swimSpeed, len * 5), 8, dt)
+    this.speed = damp(this.speed, min(this.swimSpeed, len * 5), 8, dt)
     const step = min(this.speed * dt, len)
     const t = step / max(0.00001, len)
     this.fly(p.x + dx * t, p.y + dy * t, p.z + dz * t, dt)
     const pitch = clamp(dy / max(d, 0.04), -0.55, 0.63) * min(1, len / 0.14)
     this.orient(a.set(cos(this.heading), pitch, sin(this.heading)), up, dt)
-    return len < 0.02
+    return len < 0.005
   }
   private land(dt: number, carrying: boolean) {
     const p = this.position,
@@ -412,14 +591,26 @@ export class Shrimp extends Group implements Grazer {
       this.speed = 0
       if (next <= bed + 0.0005) p.y = bed
       if (carrying) this.enter('eat')
-      else if (p.y > bed + 0.02) this.enter('perch', 1.2 + this.random() * 2)
-      else this.enter('rest', 0.5 + this.random())
+      else if (p.y > bed + 0.009) {
+        if (!this.attachSurface()) this.enter('perch', 1.2 + this.random())
+      } else {
+        this.retries = 0
+        this.enter('rest', 0.5 + this.random())
+      }
       if (!carrying) this.pendingHide = true
     } else p.y = next
     this.orient(a.set(cos(this.heading), this.landed ? 0 : -0.18, sin(this.heading)), up, dt)
   }
   private pursue(food: Pellet, dt: number) {
+    if (this.mode === 'pursue' && this.stalled > 0.65) {
+      releaseFood(this)
+      this.digest = 3
+      this.stalled = 0
+      if (!this.depart()) this.enter('land')
+      return
+    }
     if (this.mode !== 'pursue') {
+      this.stalled = 0
       this.enter('pursue')
       this.shelter = undefined
       this.climb = undefined
@@ -456,7 +647,9 @@ export class Shrimp extends Group implements Grazer {
       walkable(h, p, goal)
     ) {
       const l = distance(goal, p)
-      const step = min(1, (dt * cfg.dartSpeed) / max(0.001, l)) * max(0.1, cos(delta(this.heading, yaw)))
+      const step =
+        min(1, (dt * this.cfg.dartSpeed * this.cfg.speedMultiplier) / max(0.001, l)) *
+        max(0.1, cos(delta(this.heading, yaw)))
       p.x += (goal.x - p.x) * step
       p.z += (goal.z - p.z) * step
       this.onSand(dt)
@@ -470,7 +663,7 @@ export class Shrimp extends Group implements Grazer {
         if (h.blocked(x, p.y + 0.032, z, 0.03)) goal.y = max(p.y + 0.15, goal.y)
       }
       const len = p.distanceTo(goal)
-      const t = min(1, (min(len * 6, cfg.swimSpeed) * dt) / max(len, 0.0001))
+      const t = min(1, (min(len * 6, this.swimSpeed) * dt) / max(len, 0.0001))
       this.fly(p.x + (goal.x - p.x) * t, p.y + (goal.y - p.y) * t, p.z + (goal.z - p.z) * t, dt)
       const pitch = clamp((goal.y - p.y) * 3.7, -0.5, 0.65)
       this.orient(a.set(dx, pitch, dz), up, dt)
@@ -572,26 +765,59 @@ export class Shrimp extends Group implements Grazer {
       this.enter('land')
     } else if (this.mode === 'walk') this.roam(dt)
     else if (this.mode === 'climb' || (this.mode === 'perch' && this.climb)) this.ascend(dt)
+    else if (this.mode === 'cruise') this.cruise(dt)
     else if (this.mode === 'swim') {
-      if (this.swimToward(this.swimGoal, dt) || this.age > this.until) this.enter('land')
+      const reached = this.swimToward(this.swimGoal, dt)
+      this.stalled = this.before.distanceToSquared(p) < (dt * 0.012) ** 2 ? this.stalled + dt : 0
+      if (reached && this.afterRise) {
+        this.swimGoal.copy(this.afterRise)
+        this.afterRise = undefined
+        this.stalled = 0
+        this.enter('swim', 0.65 + (this.position.distanceTo(this.swimGoal) / this.swimSpeed) * 1.6)
+      } else if (reached) this.enter('land')
+      else if (this.stalled > 0.35 || this.age > this.until) {
+        this.retries++
+        if (!this.attachSurface() && !this.depart()) this.enter('land')
+      }
     } else if (this.mode === 'land') this.land(dt, false)
     else if (this.mode === 'perch') {
       if (this.age > this.until) {
-        this.landed = false
-        // 选附近可落脚的砂面，离开石顶时先蹬起。
-        let best = Infinity
-        for (const spot of this.h.shelters) {
-          const score = distance(p, spot)
-          if (score < best && openSand(this.h, spot.x, spot.z)) {
-            best = score
-            this.swimGoal.set(spot.x, min(H - 0.08, p.y + 0.095), spot.z)
-          }
-        }
-        if (!Number.isFinite(best)) this.swimGoal.set(p.x + 0.17, min(H - 0.08, p.y + 0.08), p.z)
-        this.enter('swim', clamp(best / 0.26, 0.9, 3))
+        if (!this.attachSurface() && !this.depart()) this.enter('perch', 3.5)
       }
     } else if (this.age > this.until) this.choose(others)
     const moved = this.before.distanceTo(p)
+    // 同一处反复换状态时，单次超时不足以判断脱困。跨状态跟踪净位移，
+    // 保留正常的躲藏、啃食、停歇和随叶摆动。
+    if (
+      held ||
+      this.fleeing ||
+      this.mode === 'hide' ||
+      this.mode === 'rest' ||
+      this.mode === 'eat' ||
+      this.mode === 'climb' ||
+      this.mode === 'cruise' ||
+      (this.mode === 'perch' && this.climb) ||
+      p.distanceToSquared(this.checkpoint) > 0.055 ** 2
+    ) {
+      this.checkpoint.copy(p)
+      this.confinedFor = 0
+      this.retries = 0
+    } else if (
+      (this.confinedFor += dt) >
+      max(recovery.shrimpConfinedSeconds, this.mode === 'walk' ? 0.12 / this.crawl : 0)
+    ) {
+      this.confinedFor = 0
+      this.retries++
+      if (this.target) {
+        releaseFood(this)
+        this.digest = 3
+      }
+      this.route = []
+      this.shelter = undefined
+      this.pendingHide = false
+      if (!this.depart() && !this.attachSurface()) this.enter('land')
+    }
+    if (this.mode === 'pursue') this.stalled = moved < dt * 0.006 ? this.stalled + dt : 0
     const walking =
       this.landed && (this.mode === 'walk' || this.mode === 'climb' || this.mode === 'pursue')
     const resting = this.mode === 'hide' || this.mode === 'rest' || this.mode === 'perch'

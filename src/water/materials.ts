@@ -15,6 +15,11 @@ export interface SharedUniforms extends RefractionUniforms {
   bedMap: { value: THREE.DataTexture | null }
   // 三张环境贴图在并行加载完成后由 setTextures 回填。
   stone: { value: THREE.Texture | null }
+  slate: { value: THREE.Texture | null }
+  leaves: { value: THREE.Texture | null }
+  slateDetail: { value: THREE.Texture | null }
+  driftwood: { value: THREE.Texture | null }
+  woodDetail: { value: THREE.Texture | null }
   norm: { value: THREE.Texture | null }
   sand: { value: THREE.Texture | null }
   shadowTex: { value: THREE.Texture }
@@ -77,6 +82,7 @@ const frag =
 uniform float time,water;
 uniform bool dry,contours;
 uniform sampler2D shadowTex,sand,stone,norm,bedMap;
+uniform sampler2D slate,slateDetail,driftwood,woodDetail,leaves;
 varying vec3 p,n,col;
 varying vec2 vUv,attr;
 float noise(vec2 p){
@@ -143,12 +149,19 @@ float softShadow(vec3 p){
  }
  return 1.-lit*.066;
 }
-vec3 rock(vec2 uv,vec3 normal){
+// 以世界坐标投影，色彩与凹凸沿同一层理分布。细节图 RG 为切线法线，B 为粗糙度。
+vec3 rock(inout vec3 normal,out float roughness){
  vec3 weights=pow(abs(normal),vec3(4.));
  weights/=max(.001,dot(weights,vec3(1.)));
  vec3 k=p*vec3(1.24,1.63,1.27);
  k.y+=p.x*.54;
- vec3 albedo=texture2D(stone,k.xy).rgb*weights.z+texture2D(stone,k.xz).rgb*weights.y+texture2D(stone,k.zy).rgb*weights.x;
+ vec3 albedo=texture2D(slate,k.xy).rgb*weights.z+texture2D(slate,k.xz).rgb*weights.y+texture2D(slate,k.zy).rgb*weights.x;
+ vec3 xy=texture2D(slateDetail,k.xy).rgb;
+ vec3 xz=texture2D(slateDetail,k.xz).rgb;
+ vec3 zy=texture2D(slateDetail,k.zy).rgb;
+ roughness=dot(vec3(zy.b,xz.b,xy.b),weights);
+ vec3 bump=vec3(xy.rg-.5,0.)*weights.z+vec3(xz.r-.5,0.,xz.g-.5)*weights.y+vec3(0.,zy.g-.5,zy.r-.5)*weights.x;
+ normal=normalize(normal+1.45*(bump-normal*dot(normal,bump)));
  return albedo;
 }
 void main(){
@@ -186,21 +199,31 @@ void main(){
    c=surface*attr.y;
    if(side) c*=1.34*(.67+.33*smoothstep(.068,.112,p.y));
  }else if(id<1.5){
-   vec3 color=rock(p.xz,N);
-   float q=dot(color,vec3(.26,.54,.2));
-   vec3 bump=texture2D(norm,vec2(p.x+p.z*.58,p.y+p.x*.33)*1.42).xyz*2.-1.;
-   N=normalize(N+vec3(bump.x,bump.y,bump.z-.85)*.71);
-   float vein=smoothstep(.65,.79,q);
-   float seam=abs(sin(15.*p.x+21.*p.y+8.*p.z+.38*bump.x+color.g*4.));
-   c*=max(.05,pow(q*1.50,3.3))+.57*vein;
-   c+=vec3(.113,.097,.079)*(1.-smoothstep(.01,.129,seam))*(.4+.6*vein);
-   c+=vec3(.015,.042,.017)*max(N.y,0.);
+   float roughness;
+   vec3 color=rock(N,roughness);
+   c*=pow(color*2.54,vec3(1.38));
+   // 斜向石英脉与风化层理随石体转动。用像素宽度过滤远景细线。
+   float strata=vUv.y*4.3+.057*sin(vUv.x*19.)+.019*sin(vUv.x*56.+vUv.y*17.);
+   float edge=abs(fract(strata)-.5);
+   float aa=max(.005,fwidth(strata)*.6);
+   float vein=(1.-smoothstep(.007,.022+aa,edge))*(1.-smoothstep(.045,.35,aa));
+   float wear=smoothstep(.14,.68,color.r+.18*sin(12.*vUv.x)+.19);
+   c=mix(c,vec3(.66,.67,.60),vein*wear*.58);
+   c*=.96+.045*sin(strata*6.283);
+   c+=vec3(.009,.027,.012)*max(N.y,0.);
    c*=attr.y;
-   hilite=.085*pow(max(0.,dot(N,normalize(V+L))),10.);
+   hilite=mix(.13,.035,roughness)*pow(max(0.,dot(N,normalize(V+L))),mix(36.,8.,roughness));
  }else if(id<2.5){
    c*=(.62+.42*attr.y)*(.76+.4*texture2D(stone,p.xz*2.42+p.y*.58).r);
    hilite=.072*pow(max(0.,dot(N,normalize(V+L))),14.);
  }else if(id<3.5){
+   if(vUv.x>1.5){
+     vec3 leaf=texture2D(leaves,vec2(vUv.x-2.,vUv.y)).rgb;
+     c*=mix(pow(leaf,vec3(1.34)),vec3(dot(leaf,vec3(.25,.56,.19))),.075)*vec3(1.08,1.06,1.04);
+     if(dot(N,V)<0.)N=-N;
+     c*=1.+.20*max(0.,-dot(N,L));
+     hilite=.064*pow(max(0.,dot(N,normalize(V+L))),19.);
+   }else{
    float stripe=abs(vUv.x);
    float spine=exp(-stripe*22.);
    float vein=pow(.5+.5*sin(vUv.y*95.-stripe*5.),9.);
@@ -209,6 +232,7 @@ void main(){
    if(dot(N,V)<0.)N=-N;
    c*=.81+.35*abs(dot(L,N));
    hilite=.115*pow(max(0.,dot(N,normalize(V+L))),12.);
+   }
  }
  if(id>9.5){
    // 顶层实物颗粒的近地面遮蔽与材质响应。水草泥较哑光，卵石圆润，火山石有孔洞。
@@ -226,10 +250,29 @@ void main(){
    }
    hilite=(river?.145:lava?.028:.045)*pow(max(0.,dot(N,normalize(V+L))),river?19.:10.);
  }else if(id>7.5){
-   float fibers=vUv.x*132.+2.2*sin(vUv.y*12.+vUv.x*25.)+1.1*sin(vUv.y*19.+vUv.x*77.);
-   float grooves=pow(.5+.5*cos(fibers),5.);
-   c*=.62+.15*sin(fibers*.51)-.3*grooves+.54*texture2D(stone,p.xy*3.8+p.z).r;
+   if(vUv.y<0.){
+     vec2 q=2.*vec2(vUv.x-.5,vUv.y+.5);
+     float r=length(q);
+     vec3 wood=texture2D(driftwood,q*.28).rgb;
+     float ring=r*68.+6.*wood.r;
+     float grain=1.+.13*sin(ring)*(1.-smoothstep(.4,2.,fwidth(ring)));
+     float split=abs(sin(4.*atan(q.y,q.x+.00001)+wood.g*1.8));
+     float crack=(1.-smoothstep(.02,.11,split))*smoothstep(.1,.84,r);
+     c*=vec3(1.08,.98,.78)*(.42+wood.r)*grain*(1.-.62*crack)*attr.y;
+   }else{
+   // 环向坐标首尾相接，纵向木纹随每一段枝条转弯。
+   vec2 uv=vec2(vUv.x+.012*sin(10.*vUv.y+6.283*vUv.x),vUv.y*1.55);
+   vec3 bark=texture2D(driftwood,uv).rgb;
+   vec3 detail=texture2D(woodDetail,uv).rgb;
+   vec3 dx=dFdx(p),dy=dFdy(p);
+   vec2 du=dFdx(uv),dv=dFdy(uv);
+   vec3 t=normalize((dx*dv.y-dy*du.y)*sign(du.x*dv.y-du.y*dv.x)+vec3(.0000001));
+   vec3 b=normalize(cross(N,t)+vec3(.0000001));
+   N=normalize(N+1.22*((detail.r-.5)*t+(detail.g-.5)*b));
+   c=mix(c*.67,bark*vec3(.88,.78,.65),.68)*(.54+1.06*bark.r);
+   hilite=mix(.1,.018,detail.b)*pow(max(0.,dot(N,normalize(V+L))),18.);
    c*=attr.y;
+   }
  }
  float diffuse=clamp(dot(N,L),0.,1.);
 
@@ -289,6 +332,11 @@ export function materialSystem(textures: Record<string, THREE.Texture> = {}): Ma
     contours: { value: false },
     bedMap: { value: null },
     stone: { value: textures.stone },
+    slate: { value: textures.slate },
+    leaves: { value: textures.leaves },
+    slateDetail: { value: textures.slateDetail },
+    driftwood: { value: textures.driftwood },
+    woodDetail: { value: textures.woodDetail },
     norm: { value: textures.norm },
     sand: { value: textures.sand },
     shadowTex: { value: target.texture },
@@ -305,6 +353,11 @@ export function materialSystem(textures: Record<string, THREE.Texture> = {}): Ma
   }
   function setTextures(textures: Record<string, THREE.Texture>) {
     shared.stone.value = textures.stone ?? null
+    shared.slate.value = textures.slate ?? null
+    shared.leaves.value = textures.leaves ?? null
+    shared.slateDetail.value = textures.slateDetail ?? null
+    shared.driftwood.value = textures.driftwood ?? null
+    shared.woodDetail.value = textures.woodDetail ?? null
     shared.norm.value = textures.norm ?? null
     shared.sand.value = textures.sand ?? null
   }

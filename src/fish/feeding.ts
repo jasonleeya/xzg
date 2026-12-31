@@ -1,6 +1,10 @@
 import { W, D, H } from '../water/optics.ts'
-import { feed } from '../config.ts'
-import { touchesLips } from './fishMouth.ts'
+import { feed } from '../config/game.ts'
+import { fishDefaults, type FishSpecies } from '../config/fish/index.ts'
+import type { ShrimpSpecies } from '../config/shrimp/index.ts'
+import { createTuning, defaults } from '../config/runtime.ts'
+export { defaults } from '../config/runtime.ts'
+import { touchesLips, mouth } from './fishMouth.ts'
 import { readFishAttribute, writeFishAttribute } from './fishAttributes.ts'
 import type { FishWithAttributes } from './fishAttributes.ts'
 import type { Swimmer } from './swimming.ts'
@@ -53,20 +57,11 @@ export interface Grazer extends FishWithAttributes {
 }
 
 const { sin, cos, hypot, max, min } = Math
-// 饱食度按游戏时间计，运行时可调副本的默认值来自 config.ts（debug 面板重置用）。
-export const defaults = Object.freeze({
-  portion: feed.portion,
-  smallGain: feed.smallGain,
-  largeGain: feed.largeGain,
-  decay: feed.decay,
-  digest: feed.digest,
-  sinkSpeed: feed.sinkSpeed,
-})
 export const MIN_BITE_INTERVAL = 1
 export const PELLET_RADIUS = feed.pelletRadius
 export const SWALLOW_TIME = 0.1
 // 与水下实例缓冲区共用上限，只限制同时存在的颗粒数。
-export const MAX_PELLETS = 768
+export const MAX_PELLETS = feed.maxPellets
 const EXPIRE = feed.expireSeconds
 // 颗粒数量或漂浮/下沉/落底状态变化时递增。mealReport 只在变化后重建字符串。
 let pelletsVersion = 0
@@ -74,7 +69,10 @@ let pelletsVersion = 0
 const expired = (pellet: Pellet) => (pellet.restingFor ?? 0) > EXPIRE
 // 鱼的视野随体型变化。漂浮颗粒保留原有范围，沉降和落底颗粒放宽一点，
 // 给鱼留出转向和俯身的时间。
-export const FOOD_NOTICE_RANGE = Object.freeze({ small: 0.76, large: 1.04 })
+export const FOOD_NOTICE_RANGE = Object.freeze({
+  small: fishDefaults.small.noticeRange,
+  large: fishDefaults.large.noticeRange,
+})
 const X_LIMIT = W - 0.03,
   Z_LIMIT = D - 0.03
 const clamp = (v: number, low: number, high: number) => max(low, min(high, v))
@@ -94,7 +92,7 @@ export function releaseFood(g: Grazer) {
   g.eatingFor = 0
 }
 
-function withinGrip(g: Grazer, pellet: Pellet) {
+function withinGrip(g: Grazer, pellet: Pellet, shrimp: ShrimpSpecies) {
   if (g.grip) {
     const { x, y, z } = g.grip
     return hypot(pellet.x - x, pellet.y - y, pellet.z - z) <= min(0.029, g.reach ?? 0.018)
@@ -103,7 +101,7 @@ function withinGrip(g: Grazer, pellet: Pellet) {
   if (g.position.y != null || pellet.state !== 'resting') return false
   const x = g.position.x + g.forwardX * g.mouthOffset
   const z = g.position.z + g.forwardZ * g.mouthOffset
-  return hypot(pellet.x - x, pellet.z - z) <= feed.shrimp.grabDistance
+  return hypot(pellet.x - x, pellet.z - z) <= shrimp.grabDistance
 }
 export function setSatiety(fish: Swimmer, value: number) {
   const satiety = writeFishAttribute(fish, 'satiety', clamp(value, 0, 100))
@@ -118,7 +116,7 @@ export function clearCooldown(fish: Swimmer) {
   fish.feedPause = fish.digest
   fish.wait = 0
 }
-// 以选定的水面落点为中心，五粒沿不同方向散开。混合料四浮一沉。
+// 以选定的水面落点为中心，颗粒沿不同方向散开。混合料四浮一沉。
 export function ration(
   kind: 'mixed' | 'floating' | 'sinking',
   x: number,
@@ -206,17 +204,32 @@ function visible(fish: Swimmer, pellet: Pellet, habitat: HabitatMap) {
   return true
 }
 // 视野内的一条候选：哪条鱼（fish）看中了哪颗粮（pellet），按距离排序分配。
-function notice(group: Swimmer[], pellets: Pellet[], habitat: HabitatMap) {
+function notice(
+  group: Swimmer[],
+  pellets: Pellet[],
+  habitat: HabitatMap,
+  profiles: Record<string, FishSpecies>,
+) {
   // 按距离分配视野内的目标，每颗只由一条鱼追逐。先发现的鱼不会被远处的鱼抢走目标。
   const claimed = new Set(group.map((fish) => fish.meal).filter(Boolean))
   const choices: { fish: Swimmer; pellet: Pellet; distance: number }[] = []
   for (const fish of group) {
-    if (fish.meal || fish.full || fish.digest > 0 || fish.feedPause > 0 || fish.wait > 0) continue
+    if (
+      fish.meal ||
+      fish.full ||
+      (fish.digest > 0 && !fish.burstBites) ||
+      fish.feedPause > 0 ||
+      fish.wait > 0
+    )
+      continue
+    const profile = profiles[fish.id]
+    const lips = profile?.burst ? mouth(fish) : null
+    const baseRange =
+      profile?.noticeRange ?? (fish.small ? FOOD_NOTICE_RANGE.small : FOOD_NOTICE_RANGE.large)
     for (const pellet of pellets) {
       if (claimed.has(pellet) || pellet.eaten || pellet.heldBy) continue
       // 沉降中的颗粒会跨过鱼的高度差。给它更宽的垂直观察范围，鱼才有
       // 时间俯身追到砂面，漂浮颗粒仍保留原有的近距离发现范围。
-      const baseRange = fish.small ? FOOD_NOTICE_RANGE.small : FOOD_NOTICE_RANGE.large
       const range = pellet.state === 'floating' ? baseRange : baseRange + 0.4
       const dx = pellet.x - fish.x,
         dz = pellet.z - fish.z
@@ -225,7 +238,13 @@ function notice(group: Swimmer[], pellets: Pellet[], habitat: HabitatMap) {
       const forward = dx * cos(fish.yaw) + dz * sin(fish.yaw)
       // 视野不是一条窄射线。只排除鱼尾正后方的颗粒，转身后即可追食。
       if (distance > 0.26 && forward < -0.58 * distance) continue
-      if (visible(fish, pellet, habitat)) choices.push({ fish, pellet, distance })
+      const lipGap = lips ? hypot(lips.x - pellet.x, lips.y - pellet.y, lips.z - pellet.z) : Infinity
+      if (visible(fish, pellet, habitat))
+        choices.push({
+          fish,
+          pellet,
+          distance: lips && lipGap < profile.burst.closeRange ? lipGap : distance,
+        })
     }
   }
   choices.sort((a, b) => a.distance - b.distance)
@@ -238,8 +257,8 @@ function notice(group: Swimmer[], pellets: Pellet[], habitat: HabitatMap) {
     claimed.add(pellet)
   }
 }
-export function createFeeding() {
-  const settings = { ...defaults }
+export function createFeeding(tuning = createTuning()) {
+  const { settings, fish: profiles, shrimp } = tuning
   const grazers = new Set<Grazer>()
   let shrimpScan = 0
   let pellets: Pellet[] = [],
@@ -269,6 +288,8 @@ export function createFeeding() {
       fish.meal = null
       fish.swallow = 0
       fish.swallowFrom = null
+      fish.burstBites = fish.burstTime = 0
+      fish.holdStation = false
     }
   }
   function update(group: Swimmer[], dt: number, habitat: HabitatMap) {
@@ -281,10 +302,12 @@ export function createFeeding() {
     scan -= dt
     for (const pellet of pellets) drift(pellet, dt, habitat, settings.sinkSpeed)
     for (const fish of group) {
+      const profile = profiles[fish.id]
+      const burst = profile?.burst
       const satiety = writeFishAttribute(
         fish,
         'satiety',
-        max(0, readFishAttribute(fish, 'satiety', 0) - (dt * settings.decay) / 60),
+        max(0, readFishAttribute(fish, 'satiety', 0) - (dt * (profile?.decay ?? settings.decay)) / 60),
       )
       if (satiety >= 100) {
         fish.full = true
@@ -295,8 +318,13 @@ export function createFeeding() {
       fish.swallow = max(0, (fish.swallow ?? 0) - dt)
       if (!fish.swallow) fish.swallowFrom = null
       fish.biteLock = max(0, (fish.biteLock ?? 0) - dt)
+      if (fish.burstBites) {
+        fish.burstTime -= dt
+        if (fish.burstTime <= 0) fish.burstBites = 0
+      }
       fish.digest = max(fish.biteLock, (fish.digest ?? 0) - dt)
       fish.feedPause = max(0, (fish.feedPause ?? 0) - dt)
+      if (fish.digest <= 0 || fish.full || fish.panicFor > 0) fish.holdStation = false
       fish.wait = max(0, (fish.wait ?? 0) - dt)
       if (fish.feedPause > 0 && fish.meal) {
         fish.meal = null
@@ -314,7 +342,8 @@ export function createFeeding() {
         pellet.eaten ||
         pellet.heldBy ||
         fish.chase > chaseLimit ||
-        hypot(pellet.x - fish.x, pellet.z - fish.z, pellet.y - fish.y) > 1.14 ||
+        hypot(pellet.x - fish.x, pellet.z - fish.z, pellet.y - fish.y) >
+          max(1.14, (profile?.noticeRange ?? 0) + (pellet.state === 'floating' ? 0 : 0.4)) ||
         (!nearRestingTarget && !visible(fish, pellet, habitat))
       ) {
         fish.meal = null
@@ -330,17 +359,47 @@ export function createFeeding() {
         fish.bites = (fish.bites ?? 0) + 1
         setSatiety(
           fish,
-          readFishAttribute(fish, 'satiety', 0) + (fish.small ? settings.smallGain : settings.largeGain),
+          readFishAttribute(fish, 'satiety', 0) +
+            (profile?.satietyGain ?? (fish.small ? settings.smallGain : settings.largeGain)),
         )
         fish.swallow = SWALLOW_TIME
         // 保留颗粒最后的位置用于吞入口腔的动画，已吃掉的颗粒不再参与漂移或追逐。
         fish.swallowFrom = pellet
+        if (burst && !fish.full && (fish.burstBites ?? 0) + 1 < burst.bitesPerBurst) {
+          fish.burstBites = (fish.burstBites ?? 0) + 1
+          fish.burstTime = burst.resetSeconds
+          fish.biteLock = fish.digest = max(SWALLOW_TIME, burst.biteSeconds)
+          fish.feedPause = 0
+          scan = 0
+          fish.course = fish.yaw
+          fish.level = fish.y
+          fish.nextChoice = max(fish.nextChoice, fish.biteLock + 0.15)
+          continue
+        }
+        fish.burstBites = fish.burstTime = 0
         fish.biteLock = MIN_BITE_INTERVAL
         fish.digest = max(
           MIN_BITE_INTERVAL,
-          settings.digest * (1 + (4 / 9) * Math.abs(sin(fish.seed * 2))),
+          (profile?.digest ?? settings.digest) * (1 + (4 / 9) * Math.abs(sin(fish.seed * 2))),
         )
         fish.feedPause = fish.digest
+        // 这一组吃完后，附近还有粮就原地换气，避免转整圈再找同一堆粮。
+        if (
+          burst &&
+          !fish.full &&
+          pellets.some(
+            (p) =>
+              !p.eaten &&
+              !p.heldBy &&
+              hypot(p.x - pellet.x, p.y - pellet.y, p.z - pellet.z) < burst.closeRange,
+          )
+        ) {
+          fish.course = fish.yaw
+          fish.level = fish.y
+          fish.nextChoice = fish.digest + 0.2
+          fish.holdStation = true
+          continue
+        }
         // 吞咽后滑开，在下一次饥饿前不再锁定饲料。
         fish.course = fish.yaw + (cos(fish.seed) > 0 ? 0.94 : -0.94)
         fish.level = fish.home
@@ -359,7 +418,7 @@ export function createFeeding() {
       pelletsVersion++
     }
     if (pellets.length && scan <= 0) {
-      notice(group, pellets, habitat)
+      notice(group, pellets, habitat, profiles)
       scan = 0.12
     }
   }
@@ -376,7 +435,7 @@ export function createFeeding() {
     shrimpScan -= dt
     for (const g of states) {
       const before = readFishAttribute(g, 'satiety', 0)
-      const satiety = writeFishAttribute(g, 'satiety', max(0, before - (dt * feed.shrimp.decay) / 60))
+      const satiety = writeFishAttribute(g, 'satiety', max(0, before - (dt * shrimp.decay) / 60))
       // 满食标记看衰减前的值：刚好吃到 100% 的那一帧也算饱。
       if (before >= 100 || satiety >= 100) g.full = true
       if (g.full && satiety <= 80) g.full = false
@@ -396,7 +455,7 @@ export function createFeeding() {
         continue
       }
       if (!pellet.heldBy) {
-        if (!withinGrip(g, pellet)) continue
+        if (!withinGrip(g, pellet, shrimp)) continue
         pellet.heldBy = g
         pellet.restingFor = 0
         pelletsVersion++
@@ -415,10 +474,10 @@ export function createFeeding() {
       pellet.eaten = true
       eaten++
       g.bites = (g.bites ?? 0) + 1
-      const fed = min(100, satiety + feed.shrimp.gain)
+      const fed = min(100, satiety + shrimp.satietyGain)
       writeFishAttribute(g, 'satiety', fed)
       if (fed >= 100) g.full = true
-      g.digest = feed.shrimp.digestSeconds * (0.8 + 0.4 * Math.random())
+      g.digest = shrimp.digestSeconds * (0.8 + 0.4 * Math.random())
       releaseFood(g)
       // 本帧已经执行过 update 的压缩，直接移除以免统计和画面多留一帧。
       const index = pellets.indexOf(pellet)
@@ -448,7 +507,7 @@ export function createFeeding() {
           pellet.y - (y ?? pellet.y),
           pellet.z - g.position.z,
         )
-        if (distance <= feed.shrimp.noticeRange) choices.push({ g, pellet, distance })
+        if (distance <= shrimp.noticeRange) choices.push({ g, pellet, distance })
       }
     }
     // 近的虾先选，每颗粮只吸引一只虾。真正夹住前，鱼仍可先到先吃。
@@ -458,7 +517,7 @@ export function createFeeding() {
       claimed.add(pellet)
       grazers.add(g)
       g.target = pellet
-      const [lo, hi] = feed.shrimp.eatSeconds
+      const [lo, hi] = shrimp.eatSeconds
       g.eatFor = lo + (hi - lo) * Math.random()
       g.eatingFor = 0
     }
@@ -485,6 +544,7 @@ export function createFeeding() {
     return reportCache
   }
   return {
+    tuning,
     settings,
     ...(import.meta.env?.PROD ? {} : { clear }),
     add,

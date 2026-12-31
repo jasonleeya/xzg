@@ -1,67 +1,15 @@
-// 集中管理养鱼模拟的可调数值：调参数只改这个文件，不动模拟逻辑。
-// 每项都注明单位与作用；开发时刷新页面即生效，正式构建需重新打包。
-// 以后其他系统的参数（水质、疾病等）也可以在这里加新的分组。
+// 兼容已有脚本。新增代码请从 config/index.ts 或对应分类模块读取。
+import { feed as food } from './config/game.ts'
+import { fishCommon, fishDefaults, koi } from './config/fish/index.ts'
+import { cherry } from './config/shrimp/index.ts'
 
-// 投喂与鱼粮参数。长度单位 = 缸内 1 单位（25 cm），时间单位 = 秒。
+export { aquarium } from './config/game.ts'
 export const feed = Object.freeze({
-  // 每次投喂的颗粒数。
-  portion: 10,
-  // 每粒粮的饱食度增量（%）：小型鱼（霓虹灯鱼）一口一粒，大型鱼（锦鲤）要吃更多粒才饱。
-  smallGain: 35,
-  largeGain: 16,
-  // 饱食度每分钟自然消耗（%）。越大鱼越容易饿、觅食越积极。
-  decay: 5,
-  // 吃到一粒后的消化间隔基数（秒），实际间隔随个体抖动。
-  digest: 1,
-  // 沉速百分比：100 为原始下沉速度，调低让粮沉得更慢。
-  sinkSpeed: 45,
-  // 鱼粮颗粒半径。0.0118 单位 ≈ 3 mm，和真实颗粒饲料一致。
-  pelletRadius: 0.008,
-  // 上浮时长区间 [最短, 最长]。混合料四浮一沉，纯上浮粮全部漂浮。
-  floatSeconds: Object.freeze({
-    mixed: [40, 80],
-    floating: [60, 120],
-  }),
-  // 水面漂移速度（单位/秒）。漂浮粮先全速漂散开，到 fullFor 秒开始平滑减速，
-  // settleFor 秒后只剩 settled 的缓慢游移——防止长时间漂浮的粮全被直线
-  // 推到缸壁角落。下沉粮保留轻微漂移。
-  // speedRange：每粒粮的漂速随机倍率区间。快粮漂到缸边、慢粮留在缸中，
-  // 缸中央始终有粮，不会整批同时被推到四壁。
-  drift: Object.freeze({
-    floating: 0.024,
-    settled: 0.004,
-    fullFor: 40,
-    settleFor: 90,
-    sinking: 0.009,
-    speedRange: [0.35, 1],
-  }),
-  // 落底残饵保留时长（秒），超过后按残饵清理并释放容量。
-  expireSeconds: 300,
-  // 虾可以拦截沉降中的饲料，抓住以后带到可落脚的表面再开始啃食。
-  shrimp: Object.freeze({
-    // 每粒粮的饱食度增量（%）与每分钟自然消耗（%）。虾代谢慢，吃得少而勤。
-    gain: 12,
-    decay: 2,
-    // 吃完一粒后的觅食间隔基数（秒）。
-    digestSeconds: 9,
-    // 三维察觉半径。模型按前螯位置抓取，二维拾食者沿用 grabDistance。
-    noticeRange: 0.85,
-    grabDistance: 0.05,
-    // 停在食物前啃食的时长区间 [最短, 最长]（秒），模拟抱住食物逐口吃。
-    eatSeconds: [4, 8],
-    // 漫游爬速与朝食物移动的速度（单位/秒）。
-    crawlSpeed: 0.05,
-    dartSpeed: 0.12,
-    swimSpeed: 0.32,
-    // 有遮蔽时的单次停留时间，个体之间错开。
-    shelterSeconds: [36, 62],
-  }),
-  // 敲击缸壁的惊吓效果。半径必须明显小于缸的前后跨度（约 1.44 单位）：
-  // 保证在一侧敲玻璃时，另一侧总有一些鱼不受惊、照常巡航。
-  knock: Object.freeze({
-    // 波纹能量：比触水（0.018）强，是清晰的拍击波。
-    rippleEnergy: 0.032,
-    // 受惊波及半径（单位）。0.95 时敲前壁只波及到缸深的前 2/3。
-    radius: 0.95,
-  }),
+  ...food,
+  smallGain: fishDefaults.small.satietyGain,
+  largeGain: fishDefaults.large.satietyGain,
+  decay: fishCommon.decay,
+  digest: fishCommon.digest,
+  koi: koi.burst,
+  shrimp: Object.freeze({ ...cherry, gain: cherry.satietyGain }),
 })

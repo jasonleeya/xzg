@@ -1,9 +1,16 @@
-import { defaults, setSatiety, clearCooldown } from '../fish/feeding.ts'
+import { setSatiety, clearCooldown, releaseFood } from '../fish/feeding.ts'
+import { writeFishAttribute } from '../fish/fishAttributes.ts'
+import { createConfigSession } from './configSession.ts'
 import { createDebugPanel } from './panel.ts'
 import bug from '@phosphor-icons/core/regular/bug.svg?raw'
 
 // 这个模块只在 Vite 开发页加载。每次操作都读取当前鱼群，造景增删鱼后仍可调试。
-export function installDebug({ feeding, fish }, feeder, closeSettings, { renderer, time, isPaused }) {
+export function installDebug(
+  { feeding, fish, shrimps },
+  feeder,
+  closeSettings,
+  { renderer, time, isPaused },
+) {
   const trigger = document.createElement('button')
   trigger.id = 'debug'
   trigger.title = '游戏调试（F2）'
@@ -16,15 +23,23 @@ export function installDebug({ feeding, fish }, feeder, closeSettings, { rendere
   let frames = 0
   const panel = createDebugPanel({
     settings: feeding.settings,
+    config: createConfigSession(feeding.tuning),
+    shrimps,
     fish,
     setSatiety(targets, value) {
-      for (const f of targets) setSatiety(f, value)
+      for (const f of targets) {
+        if (f.speciesId === 'shrimp') {
+          writeFishAttribute(f, 'satiety', value)
+          f.full = value >= 100
+          if (f.full) releaseFood(f)
+        } else setSatiety(f, value)
+      }
     },
     clearCooldown(targets) {
-      for (const f of targets) clearCooldown(f)
-    },
-    resetSettings() {
-      Object.assign(feeding.settings, defaults)
+      for (const f of targets) {
+        if (f.speciesId === 'shrimp') f.digest = 0
+        else clearCooldown(f)
+      }
     },
     clearFood() {
       feeding.clear(fish())

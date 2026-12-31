@@ -1,7 +1,8 @@
 import { MIN_HEIGHT, MAX_HEIGHT, paintLine, heightAt } from './terrain.ts'
+import { aquarium } from '../config/game.ts'
 
 export const BASE = 0.07
-export const MAX_LAYERS = 6
+export const MAX_LAYERS = aquarium.maxLayers
 export const materials = ['浅河砂', '赤玉土', '黑火山砂', '水草泥', '河卵石', '火山石']
 export const maxDepth = MAX_HEIGHT - BASE
 const minDepth = MIN_HEIGHT - BASE
@@ -32,7 +33,7 @@ export function compose(state) {
   return clipped
 }
 export function addLayer(state, material, cm, below = false) {
-  if (state.layers.length >= MAX_LAYERS) throw Error('最多 6 层')
+  if (state.layers.length >= MAX_LAYERS) throw Error('最多 ' + MAX_LAYERS + ' 层')
   const index = below ? 0 : state.layers.length
   state.layers.splice(index, 0, {
     material,

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { chromium } from 'playwright-core'
-import { preview } from 'vite'
+import { createServer, preview } from 'vite'
 
 // 所有脚本都可把已启动的开发地址作为首个参数，其余参数留给图片工具。
 export const files = process.argv.slice(2)
@@ -25,14 +25,20 @@ function watchPage(page, origin, issues) {
   })
 }
 
-export async function withSite(run) {
-  if (!target && !existsSync('dist/index.html'))
+export async function withSite(run, { dev = false } = {}) {
+  if (!target && !dev && !existsSync('dist/index.html'))
     throw Error('缺少 dist/index.html，请先运行 npm run build 或传入开发页面 URL')
   // 由系统分配临时端口，支持多组测试同时运行。
-  const server = target ? null : await preview({ preview: { host: '127.0.0.1', port: 0, open: false } })
+  const local = { host: '127.0.0.1', port: 0, open: false }
+  const server = target
+    ? null
+    : dev
+      ? await createServer({ server: local })
+      : await preview({ preview: local })
   let browser
   const issues = []
   try {
+    if (dev && server) await server.listen()
     const url = target ?? server.resolvedUrls.local[0]
     const origin = new URL(url).origin
     browser = await chromium.launch({ channel: 'chrome', headless: true })

@@ -1,11 +1,10 @@
 import * as THREE from 'three'
 import { Batch, V, mix, mul, rnd, rand } from '../geometry.ts'
-import { feed } from '../config.ts'
+import { feed } from '../config/game.ts'
 import { time, surfaceWake } from '../water/optics.ts'
 import { createFeeding, MAX_PELLETS, PELLET_RADIUS, SWALLOW_TIME } from './feeding.ts'
 import { faceRotation, lips, mouth } from './fishMouth.ts'
 import { species, MAX_LIFE } from '../editor/state.ts'
-import { speciesById } from './fishSpecies.ts'
 import { createSwimmer, settle, stepSchool } from './swimming.ts'
 import type { Swimmer } from './swimming.ts'
 import { attachFishAttributes } from './fishAttributes.ts'
@@ -191,9 +190,10 @@ export function makeFish(
     resetPosition = true
   let group: Fish[] = []
   const feeding = createFeeding()
-  const shrimp = createShrimp(scene, system, ground, boundTemplates.get('shrimp'))
+  const shrimp = createShrimp(scene, system, ground, boundTemplates.get('shrimp'), feeding.tuning.shrimp)
   const geometries = new Map<string, THREE.BufferGeometry>()
   // 每种鱼只有一个物种槽。锦鲤个体间的颜色由模型外观方案承载。
+  // 这里只预生成原始构图的随机位置。实际数量由 initialLife 或存档传给 setCounts。
   const defaults: { id: string; params: number[] }[] = swim.map((params) => ({ params, id: 'koi' }))
   for (let n = 0; n < 12; n++) {
     defaults.push({
@@ -209,11 +209,12 @@ export function makeFish(
     })
   }
   function spawn(id: string, ordinal: number, params: number[]): Fish {
-    const { small, displayLengthCm } = speciesById.get(id)
+    const profile = feeding.tuning.fish[id]
+    const { small, displayLengthCm } = profile
     const [seed, height, depth, baseSize, pattern, pace] = params
     const boundTemplate = boundTemplates.get(id)
-    // 导入模型的可见长度和避障、进食使用同一尺寸。开局鱼群保留个体大小差异。
-    const size = boundTemplate ? (displayLengthCm / 25) * (baseSize / (small ? 0.201 : 0.407)) : baseSize
+    // 导入模型和程序生成的备用模型共用标称体长，避障和进食也沿用同一尺寸。
+    const size = (displayLengthCm / 25) * (baseSize / (small ? 0.201 : 0.407))
     const external = boundTemplate ? createBoundFish(boundTemplate, id, size, ordinal) : null
     let mesh: THREE.Object3D = external?.mesh
     if (!mesh) {
@@ -233,6 +234,7 @@ export function makeFish(
       yaw: atan2(-0.144 * sin(seed), 1.35 * toward),
       size,
       pace,
+      profile,
       seed,
       small,
     })
@@ -431,7 +433,7 @@ export function makeFish(
     mealReport: feeding.report,
     portion: () => feeding.settings.portion,
     scare,
-    ...(import.meta.env?.DEV && { diagnostics: { feeding, fish: () => group } }),
+    ...(import.meta.env?.DEV && { diagnostics: { feeding, fish: () => group, shrimps: shrimp.all } }),
   }
 }
 export type FishSystem = ReturnType<typeof makeFish>

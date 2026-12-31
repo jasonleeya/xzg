@@ -10,6 +10,7 @@ import {
   cellIndex,
 } from '../editor/terrain.ts'
 import { H } from '../water/optics.ts'
+import { cherry } from '../config/shrimp/index.ts'
 
 type XYZ = { x: number; y: number; z: number }
 type Hard = 'wood' | 'rock'
@@ -70,7 +71,8 @@ function normal(p: ShrimpPoint, x: number, y: number, z: number) {
 }
 
 // 只在造景改变后采样。高度列记录每层实心区间，保留桥洞、石檐、斜木下的空间。
-export function shrimpSurvey(heights: Float32Array) {
+export function shrimpSurvey(heights: Float32Array, plantPassageCm = cherry.plantPassageCm) {
+  const passage = plantPassageCm / 25
   const sand = heights.slice()
   const ground = (x: number, z: number) => heightAt(sand, x, z)
   const columns: number[][] = new Array(sand.length)
@@ -196,6 +198,29 @@ export function shrimpSurvey(heights: Float32Array) {
   // garden 的条带自根向梢排列，uv.y 是沿叶身或茎的进度，叶片取中脉，圆茎取外壁。
   function plant(g: BufferGeometry, p: Attr) {
     const { uv, info, normal: n } = g.attributes
+    const roots: import('./plants.ts').PlantRoot[] | undefined = g.userData.shrimpPlants
+    if (roots) {
+      for (const { x, z, paths } of roots) {
+        if (inTank(x, z)) cover.set(tile(x, z), point(x, ground(x, z), z, 'plant'))
+        // 只从实际出砂处向上。矮草保持可穿行，仅提供遮蔽。
+        for (const line of paths) {
+          const above = (j: number) => p.getY(j) - ground(p.getX(j), p.getZ(j))
+          const first = line.findIndex((j) => above(j) > 0.002)
+          if (first < 0 || (first === 0 && above(line[0]) > 0.06)) continue
+          const path: ShrimpPoint[] = []
+          for (let k = max(0, first - 1); k < line.length; k++) {
+            const j = line[k]
+            if (path.length && above(j) < 0) break
+            const q = point(p.getX(j), p.getY(j), p.getZ(j), 'plant')
+            q.flex = path.length ? info.getY(j) : 0
+            if (n) normal(q, n.getX(j), n.getY(j), n.getZ(j))
+            path.push(q)
+          }
+          if (path.length >= 3 && path.at(-1).y - ground(path[0].x, path[0].z) > 0.17) plants.push(path)
+        }
+      }
+      return
+    }
     if (!uv) return
     for (let i = 0; i < p.count; ) {
       const start = i
@@ -274,7 +299,7 @@ export function shrimpSurvey(heights: Float32Array) {
       path[count++] = p
     }
     path.length = count
-    return count > 2 && path.at(-1).y - path[0].y > 0.045
+    return count > 2 && path.some((p) => p.y - path[0].y > 0.045)
   }
   const trunks: (() => void)[] = []
   // 沉木主干弯曲时，纵切线只能抵达一部分。顺着木纹逐圈走，前方有侧枝时换到相邻边。
@@ -337,15 +362,27 @@ export function shrimpSurvey(heights: Float32Array) {
       const path = [point(sx, ground(sx, sz), sz, a.kind), { ...a, x, z, y: ground(x, z) }]
       if (!clear(path[1])) continue
       let peak = path[1].y
+      const visited = new Set<Edge>()
       for (let edge = entry; edge && path.length < 300; edge = edge.reverse.next) {
+        if (visited.has(edge)) break
+        visited.add(edge)
         const p = edge.b
-        if (!inTank(p.x, p.z) || p.y > H - 0.065 || p.y < peak - 0.025 || p.y < ground(p.x, p.z) - 0.002)
-          break
-        if (p.ny < -0.7 || !clear(p)) break
+        if (!inTank(p.x, p.z) || p.y > H - 0.065 || p.y < ground(p.x, p.z) + 0.003) break
+        if (!clear(p)) break
         peak = max(peak, p.y)
         path.push({ ...p })
       }
-      if (peak - path[1].y > (a.kind === 'wood' ? 0.052 : 0.08)) climbs.push(path)
+      if (peak - path[1].y > (a.kind === 'wood' ? 0.052 : 0.08)) {
+        const end = path.at(-1)
+        const r = hypot(end.nx, end.nz)
+        // 翻过凸缘后继续沿背坡走到另一侧的砂面。
+        if (r > 0.1 && end.y - ground(end.x, end.z) < 0.075 && end.y < peak - 0.04) {
+          const x = end.x + (0.074 * end.nx) / r,
+            z = end.z + (0.074 * end.nz) / r
+          if (free(x, z)) path.push(point(x, ground(x, z), z, end.kind))
+        }
+        climbs.push(path)
+      }
     }
   }
   function finish(): ShrimpHabitat {
@@ -353,24 +390,30 @@ export function shrimpSurvey(heights: Float32Array) {
     hardRoutes()
     const perRoot = new Map<number, number>()
     for (const path of plants) {
-      const start = path[0],
-        key = tile(start.x, start.z)
-      if ((perRoot.get(key) ?? 0) >= 3 || !free(start.x, start.z)) continue
-      start.y = ground(start.x, start.z)
-      start.nx = start.nz = 0
-      start.ny = 1
-      const route = [start]
+      // 模型和程序水草共用同一条规则。仅保留露出穿行区的连续茎叶，
+      // 在首个可抓点下方放砂面起点。最下段由虾主动短游接近，路过时不附着。
+      const key = tile(path[0].x, path[0].z)
+      if ((perRoot.get(key) ?? 0) >= 3) continue
+      const route: ShrimpPoint[] = []
       for (const p of path.slice(1)) {
-        if (
-          !inTank(p.x, p.z) ||
-          p.y > H - 0.065 ||
-          p.y < ground(p.x, p.z) ||
-          blocked(p.x, p.y, p.z, 0.035)
-        )
-          break
+        const bed = ground(p.x, p.z)
+        if (p.y - bed < passage) {
+          if (route.length) break
+          continue
+        }
+        if (!inTank(p.x, p.z) || p.y > H - 0.065 || blocked(p.x, p.y, p.z, 0.035)) break
+        if (!route.length) {
+          if (!free(p.x, p.z)) break
+          route.push(point(p.x, bed, p.z, 'plant'))
+        }
         route.push(p)
       }
-      if (route.at(-1).y - start.y > 0.15) {
+      if (
+        route.length >= 3 &&
+        route.at(-1).y - route[0].y > 0.15 &&
+        prepareRoute(route) &&
+        route.at(-1).y - route[0].y > 0.15
+      ) {
         climbs.push(route)
         perRoot.set(key, (perRoot.get(key) ?? 0) + 1)
       }
@@ -391,7 +434,8 @@ export function shrimpSurvey(heights: Float32Array) {
         if (free(x, z)) hiding.set(key, point(x, y, z, roof ? 'overhang' : 'base'))
       }
     shelters.push(...hiding.values())
-    for (let i = climbs.length - 1; i >= 0; i--) if (!prepareRoute(climbs[i])) climbs.splice(i, 1)
+    for (let i = climbs.length - 1; i >= 0; i--)
+      if (climbs[i][0].kind !== 'plant' && !prepareRoute(climbs[i])) climbs.splice(i, 1)
     plants.length = entries.length = trunks.length = 0
     crossings.length = 0
     ends.clear()

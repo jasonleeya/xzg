@@ -1,0 +1,91 @@
+import { cherry, fishById, fishSource, shrimpSource } from '../config/index.ts'
+import { defaults, type Tuning } from '../config/runtime.ts'
+
+// 只在开发页加载。每种临时参数有明确范围，目录标识、体长和几何数据保持只读。
+export const liveFields: Record<
+  string,
+  [label: string, unit: string, min: number, max: number, integer?: boolean]
+> = {
+  speedMultiplier: ['速度倍率', '倍', 0.1, 4],
+  noticeRange: ['察觉距离', '缸内单位', 0.01, 4],
+  satietyGain: ['每粒饱食度', '%', 0, 100],
+  decay: ['饱食度消耗', '%/分钟', 0, 100],
+  digest: ['消化间隔', '秒', 1, 60],
+  'burst.bitesPerBurst': ['每组连吃', '粒', 1, 100, true],
+  'burst.biteSeconds': ['组内间隔', '秒', 0.1, 10],
+  'burst.resetSeconds': ['连吃重置', '秒', 0.1, 60],
+  'burst.closeRange': ['近嘴减速距离', '缸内单位', 0.01, 1],
+  digestSeconds: ['消化间隔', '秒', 0.1, 120],
+  crawlSpeed: ['爬行速度', '单位/秒', 0.005, 0.5],
+  dartSpeed: ['追食速度', '单位/秒', 0.01, 1],
+  swimSpeed: ['游泳速度', '单位/秒', 0.01, 1],
+}
+
+export function createConfigSession(tuning: Tuning) {
+  const { settings, fish, shrimp } = tuning
+  const changes = new Map<string, Map<string, number>>()
+  const profile = (id: string) => (id === shrimp.id ? shrimp : fish[id])
+  // 大小鱼的全缸参数只替换继承值。单独填写的品种参数即使和默认数字相同，也保留优先级。
+  function inherited(id: string, field: string) {
+    const base = fishById[id]
+    if (!base) return
+    const source = fishSource(id, field)
+    if (source === 'size' && field === 'satietyGain') return base.small ? 'smallGain' : 'largeGain'
+    if (source === 'common' && (field === 'decay' || field === 'digest')) return field
+  }
+  function source(id: string, field: string) {
+    if (changes.get(id)?.has(field)) return 'temporary'
+    const key = inherited(id, field)
+    if (key && settings[key] !== defaults[key]) return 'sessionDefault'
+    return id === shrimp.id ? shrimpSource(id, field) : fishSource(id, field)
+  }
+  function apply(id: string) {
+    const target = profile(id)
+    // 保留对象引用，已经入缸的个体与之后新增的个体同步生效。
+    Object.assign(target, structuredClone(id === shrimp.id ? cherry : fishById[id]))
+    for (const field of ['satietyGain', 'decay', 'digest']) {
+      const key = inherited(id, field)
+      if (key) target[field] = settings[key]
+    }
+    for (const [field, value] of changes.get(id) ?? []) {
+      if (field.startsWith('burst.')) target['burst'][field.slice(6)] = value
+      else target[field] = value
+    }
+  }
+  function set(id: string, field: string, value: number) {
+    const rule = liveFields[field]
+    const target = profile(id)
+    const current = field.startsWith('burst.') ? target?.['burst']?.[field.slice(6)] : target?.[field]
+    if (
+      !rule ||
+      typeof current !== 'number' ||
+      !Number.isFinite(value) ||
+      value < rule[2] ||
+      value > rule[3] ||
+      (rule[4] && !Number.isInteger(value))
+    )
+      throw Error('调试值超出范围 ' + id + '.' + field)
+    if (!changes.has(id)) changes.set(id, new Map())
+    changes.get(id).set(field, value)
+    apply(id)
+  }
+  function reset(id: string) {
+    changes.delete(id)
+    apply(id)
+  }
+  function updateSettings(patch: Partial<typeof settings>) {
+    Object.assign(settings, patch)
+    for (const id of Object.keys(fish)) apply(id)
+  }
+  return {
+    tuning,
+    profile,
+    source,
+    set,
+    reset,
+    updateSettings,
+    resetSettings: () => updateSettings(defaults),
+    changed: (id: string) => changes.has(id),
+  }
+}
+export type ConfigSession = ReturnType<typeof createConfigSession>

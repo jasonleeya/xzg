@@ -1,3 +1,4 @@
+import { scenery } from '../config/scenery.ts'
 import * as THREE from 'three'
 import { showHints } from '../hints.ts'
 import { panels } from './panels.ts'
@@ -285,7 +286,7 @@ export function createEditor({ history, canvas, camera, pickSurface, notify, onP
       return
     }
     if (items.length >= MAX_ITEMS) {
-      notify('已达到 100 个景物上限')
+      notify('已达到 ' + MAX_ITEMS + ' 个景物上限')
       return
     }
     const size = Number($('size').value) / 100
@@ -293,7 +294,7 @@ export function createEditor({ history, canvas, camera, pickSurface, notify, onP
     // 卧枝和拱桥主干偏向一边。贴近玻璃放置时将根部向内让开。
     if (asset === 'wood') {
       const yaw = (details.angle * Math.PI) / 180
-      const length = [0.84, 0.23, 0.17, 0.75][details.variant] * size
+      const length = scenery.wood[details.variant].clearance * size
       const dx = Math.cos(yaw) * length,
         dz = Math.sin(yaw) * length
       const pad = 0.2 * size

@@ -187,6 +187,29 @@ test('附近的鱼发现颗粒并吃下，吞咽后暂时停止追食', () => {
   assert(f.digest >= 0)
 })
 
+test('锦鲤连续三口再休息，仍逐粒碰唇并在饱食后停下', () => {
+  const f = createSwimmer({ x: -0.68, y: 1, z: 0, yaw: 0, seed: 1, size: 0.48, pace: 0.24 })
+  f.id = 'koi'
+  f.nextChoice = 9
+  const feeding = createFeeding()
+  const pile = ration('sinking', 0, 0, () => 0.4, 10)
+  for (const p of pile) p.y = 1
+  feeding.add(pile)
+  const group = [f],
+    times = []
+  for (let i = 0; i < 60 * 15; i++) {
+    feeding.update(group, dt, tank)
+    if (feeding.eaten > times.length) times.push(i * dt)
+    stepSchool(group, dt, tank)
+  }
+  assert(times.length >= 4)
+  assert(times[1] - times[0] >= 0.23 && times[2] - times[0] < 1)
+  assert(times[3] - times[2] >= 1)
+  assert.equal(feeding.eaten, f.bites)
+  assert(feeding.eaten <= 7)
+  if (f.full) assert(!f.meal)
+})
+
 test('大鱼转头仰身时，嘴前、脸颊旁的颗粒必须碰到鱼唇才能吃掉', () => {
   const f = fish(-0.22, 1.24)
   Object.assign(f, { size: 0.495, pitch: 0.75, turn: 1.3, phase: 3.7 })
@@ -385,4 +408,29 @@ test('64 条鱼从拥挤起点入缸，争食和分散时不越界，位置与�
       assert(f.speed >= 0 && f.speed < 1 && Number.isFinite(f.phase))
     }
   }
+})
+
+test('锦鲤吃成堆的底粮，组间休息时贴近砂面，之后还能吃到饱', () => {
+  const f = createSwimmer({ x: -0.68, y: 0.46, z: 0, yaw: 0, seed: 1, size: 0.48, pace: 0.24 })
+  f.id = 'koi'
+  f.nextChoice = 9
+  const group = [f],
+    feeding = createFeeding()
+  const pile = ration('sinking', 0, 0, () => 0.4, 10)
+  for (const p of pile) Object.assign(p, { state: 'resting', y: 0.162 })
+  feeding.add(pile)
+  const times = []
+  for (let i = 0; i < 8 / dt && !f.full; i++) {
+    const contact = f.meal && touchesLips(f, f.meal, PELLET_RADIUS)
+    feeding.update(group, dt, tank)
+    if (feeding.eaten > times.length) {
+      assert(contact, '唇部接触后才能摄入')
+      times.push(i * dt)
+    }
+    stepSchool(group, dt, tank)
+    if (f.holdStation) assert(f.pitch < 0, '在粮堆前休息时保持俯身')
+  }
+  assert(f.full)
+  assert.equal(times.length, 7)
+  assert(times[3] - times[2] >= 1 && times[6] - times[5] >= 1)
 })

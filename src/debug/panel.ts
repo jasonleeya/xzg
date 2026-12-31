@@ -1,17 +1,20 @@
 import '../styles/panel.css'
 import { species } from '../editor/state.ts'
+import { installConfigPanel } from './configPanel.ts'
+import { feed } from '../config/game.ts'
 import { MIN_BITE_INTERVAL } from '../fish/feeding.ts'
 import { createMemorySampler } from './memory.ts'
 
 const parameters = [
-  ['portion', '每次投喂', 1, 12, '粒'],
+  ['portion', '每次投喂', 1, feed.maxPellets, '粒'],
   ['sinkSpeed', '鱼粮下沉速度', 0, 200, '%'],
   ['smallGain', '小鱼每粒增加饱食度', 1, 100, '%'],
   ['largeGain', '大鱼每粒增加饱食度', 1, 100, '%'],
-  ['decay', '每分钟降低饱食度', 0, 100, '%'],
-  ['digest', '吞咽基准时间', MIN_BITE_INTERVAL, 60, '秒'],
+  ['decay', '鱼每分钟消耗饱食度', 0, 100, '%'],
+  ['digest', '鱼的消化间隔', MIN_BITE_INTERVAL, 60, '秒'],
 ]
-const fishKey = (f) => f.id + '-' + f.ordinal
+const speciesId = (f) => f.speciesId ?? f.id
+const fishKey = (f) => speciesId(f) + '-' + f.ordinal
 const names = new Map(species.map(({ id, name }) => [id, name]))
 
 // 数字输入允许暂时留空，提交时恢复合法值。饱食度和参数只影响当前模拟。
@@ -44,10 +47,8 @@ export function createDebugPanel(debug) {
       <strong>游戏调试</strong>
       <button id="debugClose" aria-label="关闭调试面板" title="关闭（Esc）">×</button>
     </div>
-    <div class="debug-tabs" role="tablist" aria-label="调试类别">
-      <button id="debugTabOverview" role="tab" aria-selected="true">运行总览</button>
-      <button id="debugTabFeeding" role="tab" aria-selected="false">投喂</button>
-    </div>
+    <details id="overviewGroup" open>
+      <summary>运行总览</summary>
     <section id="debugOverview" data-debug-section="overview" aria-label="运行总览">
       <div class="readings overview-readings">
         <div><span>FPS</span><b id="debugFps">—</b></div>
@@ -61,14 +62,33 @@ export function createDebugPanel(debug) {
         <div><span>JS 堆已用 / 上限</span><b id="debugHeap">浏览器未提供</b></div>
         <div><span>几何体 / 纹理数量</span><b id="debugResourceCounts">—</b></div>
         <div><span>画布 / 像素比</span><b id="debugViewport">—</b></div>
+        <div><span>虾只</span><b id="debugShrimpCount">—</b></div>
         <div><span>模拟时间</span><b id="debugSimTime">—</b></div>
       </div>
       <p class="debug-note">每秒更新一次。JS 堆为估算值，不含显存。绘制调用和三角面统计最近一帧的所有渲染步骤。</p>
     </section>
-    <section id="debugFeeding" data-debug-section="feeding" hidden aria-label="投喂调试">
+    </details>
+    <details id="configGroup">
+      <summary>游戏配置</summary>
+      <section id="debugConfig" aria-label="游戏配置">
+        <div class="scope">
+          <select id="configType" aria-label="配置分类"></select>
+          <select id="configItem" aria-label="配置项目"></select>
+        </div>
+        <div class="line config-source">
+          <code id="configPath"></code>
+          <button id="configReset">还原此品种</button>
+        </div>
+        <p class="debug-note"></p>
+        <div id="configRows"></div>
+      </section>
+    </details>
+    <details id="feedingGroup">
+      <summary>投喂</summary>
+    <section id="debugFeeding" data-debug-section="feeding" aria-label="投喂调试">
       <div class="scope">
         <select id="debugSpecies" aria-label="选择品种"></select>
-        <select id="debugFish" aria-label="选择单条鱼"></select>
+        <select id="debugFish" aria-label="选择个体"></select>
       </div>
       <div class="readings">
         <div><span id="debugSatietyLabel"></span><b id="debugAverage"></b></div>
@@ -82,14 +102,14 @@ export function createDebugPanel(debug) {
           <input id="debugSatiety" type="number" min="0" max="100" step="1">%
         </div>
         <div class="actions">
-          <button id="debugEmpty" title="同时清除所选鱼的吞咽冷却">清空饱食度</button>
+          <button id="debugEmpty" title="同时清除所选个体的吞咽冷却">清空饱食度</button>
           <button id="debugFull">立即喂饱</button>
-          <button id="debugCooldown" title="两次吞食至少间隔 1 秒">清除吞咽冷却</button>
+          <button id="debugCooldown" title="保留当前吞咽动作所需时间">清除吞咽冷却</button>
         </div>
       </fieldset>
       <div class="line settings-heading">
-        <strong>全缸参数</strong>
-        <button id="debugReset">还原默认参数</button>
+        <strong>投喂默认值</strong>
+        <button id="debugReset">还原投喂参数</button>
       </div>
       ${parameters
         .map(
@@ -103,10 +123,11 @@ export function createDebugPanel(debug) {
         )
         .join('')}
       <div class="line panel-bottom">
-        <span>仅本次运行生效</span>
+        <span>单独配置优先</span>
         <button id="debugClearFood">清空鱼粮</button>
       </div>
-    </section>`
+    </section>
+    </details>`
   document.body.append(panel)
   trigger.setAttribute('aria-controls', panel.id)
   trigger.setAttribute('aria-expanded', 'false')
@@ -116,18 +137,22 @@ export function createDebugPanel(debug) {
   const slider = find('#debugSatietyRange')
   const number = find('#debugSatiety')
   let roster = null
-  let timer
-  let debugTab = 'overview'
+  let overviewTimer, feedingTimer
+  const overview = panel.querySelector<HTMLDetailsElement>('#overviewGroup')
+  const feeding = panel.querySelector<HTMLDetailsElement>('#feedingGroup')
+  const renderConfig = installConfigPanel(panel.querySelector<HTMLElement>('#debugConfig'), debug.config)
   const memorySampler = createMemorySampler()
 
-  const ofType = () => debug.fish().filter((f) => !type.value || f.id === type.value)
+  const allLife = () => [...debug.fish(), ...debug.shrimps()]
+  const ofType = () => allLife().filter((f) => !type.value || speciesId(f) === type.value)
   const selected = () => ofType().filter((f) => !individual.value || fishKey(f) === individual.value)
 
   // 只在鱼群组成或筛选条件变化时重建列表，避免实时刷新打断下拉选择。
   function fillIndividuals(value = '') {
     const group = ofType()
-    individual.replaceChildren(new Option(group.length ? `全部 ${group.length} 条` : '暂无鱼只', ''))
-    for (const f of group) individual.add(new Option(`${names.get(f.id)} #${f.ordinal + 1}`, fishKey(f)))
+    individual.replaceChildren(new Option(group.length ? `全部 ${group.length} 个` : '暂无生物', ''))
+    for (const f of group)
+      individual.add(new Option(`${names.get(speciesId(f))} #${f.ordinal + 1}`, fishKey(f)))
     individual.disabled = !group.length
     if (group.some((f) => fishKey(f) === value)) individual.value = value
   }
@@ -144,6 +169,7 @@ export function createDebugPanel(debug) {
 
     const { info, domElement } = debug.renderer
     find('#debugFishCount').textContent = debug.fish().length
+    find('#debugShrimpCount').textContent = debug.shrimps().length
     find('#debugDrawCalls').textContent = info.render.calls
     find('#debugTriangles').textContent = info.render.triangles.toLocaleString('zh-CN')
     find('#debugPellets').textContent = debug.pelletCount()
@@ -166,16 +192,16 @@ export function createDebugPanel(debug) {
   }
 
   function refreshFeeding() {
-    const group = debug.fish()
+    const group = allLife()
     const signature = group.map(fishKey).join(',')
     if (roster !== signature) {
       roster = signature
       const previous = type.value
       type.replaceChildren(new Option('全部品种', ''))
       for (const { name, id } of species) {
-        if (group.some((f) => f.id === id)) type.add(new Option(name, id))
+        if (group.some((f) => speciesId(f) === id)) type.add(new Option(name, id))
       }
-      if (group.some((f) => f.id === previous)) type.value = previous
+      if (group.some((f) => speciesId(f) === previous)) type.value = previous
       fillIndividuals(individual.value)
     }
     const targets = selected()
@@ -198,33 +224,27 @@ export function createDebugPanel(debug) {
   }
   individual.onchange = refreshFeeding
 
-  // 只刷新正在看的页签。回到总览时重新计时，排除后台休眠的时间。
+  // 区块相互独立。折叠、隐藏或切到后台时停止对应采样。
+  function refreshSummary() {
+    clearInterval(overviewTimer)
+    if (panel.hidden || document.hidden || !overview.open) return
+    lastTime = undefined
+    lastFrame = debug.frameCount()
+    refreshOverview()
+    overviewTimer = setInterval(refreshOverview, 1000)
+  }
+  function refreshFood() {
+    clearInterval(feedingTimer)
+    if (panel.hidden || document.hidden || !feeding.open) return
+    refreshFeeding()
+    feedingTimer = setInterval(refreshFeeding, 200)
+  }
   function startRefresh() {
-    clearInterval(timer)
-    if (panel.hidden || document.hidden) return
-    if (debugTab === 'overview') {
-      lastTime = undefined
-      lastFrame = debug.frameCount()
-      refreshOverview()
-      timer = setInterval(refreshOverview, 1000)
-    } else {
-      refreshFeeding()
-      timer = setInterval(refreshFeeding, 200)
-    }
+    refreshSummary()
+    refreshFood()
   }
-
-  function selectTab(name) {
-    if (name === debugTab) return
-    debugTab = name
-    const overview = name === 'overview'
-    find('#debugOverview').hidden = !overview
-    find('#debugFeeding').hidden = overview
-    find('#debugTabOverview').setAttribute('aria-selected', String(overview))
-    find('#debugTabFeeding').setAttribute('aria-selected', String(!overview))
-    startRefresh()
-  }
-  find('#debugTabOverview').onclick = () => selectTab('overview')
-  find('#debugTabFeeding').onclick = () => selectTab('feeding')
+  overview.ontoggle = refreshSummary
+  feeding.ontoggle = refreshFood
 
   function setSatiety(value) {
     const targets = selected()
@@ -247,7 +267,8 @@ export function createDebugPanel(debug) {
       input,
       () => debug.settings[input.name],
       (value) => {
-        debug.settings[input.name] = value
+        debug.config.updateSettings({ [input.name]: value })
+        renderConfig()
       },
     )
   }
@@ -255,7 +276,8 @@ export function createDebugPanel(debug) {
     for (const input of fields) input.value = debug.settings[input.name]
   }
   find('#debugReset').onclick = () => {
-    debug.resetSettings()
+    debug.config.resetSettings()
+    renderConfig()
     readSettings()
   }
   find('#debugClearFood').onclick = () => debug.clearFood()
@@ -272,7 +294,8 @@ export function createDebugPanel(debug) {
   }
   function close() {
     if (panel.hidden) return
-    clearInterval(timer)
+    clearInterval(overviewTimer)
+    clearInterval(feedingTimer)
     document.removeEventListener('visibilitychange', startRefresh)
     window.removeEventListener('keydown', escape, true)
     if (panel.contains(document.activeElement)) trigger.focus({ preventScroll: true })

@@ -1,21 +1,25 @@
-// 名称在列表里显示，variant 是该种类中的稳定序号，存档不依赖中文名。
+import { aquarium } from '../config/game.ts'
+import { scenery } from '../config/scenery.ts'
+
+// 名称和模型使用同一份顺序，存档只记录种类和 variant。
 export const catalog = {
-  rock: ['青龙石 · 立峰', '青龙石 · 横卧', '青龙石 · 斜脊', '青龙石 · 双峰'],
-  wood: ['流木 · 卧枝', '杜鹃根 · 鹿角', '沉木 · 枯桩', '流木 · 拱桥'],
-  grass: ['苦草 · 细叶', '苦草 · 宽叶', '苦草 · 长叶'],
-  fern: ['水榕 · 迷你', '水榕 · 圆叶', '水榕 · 狭叶'],
-  red: ['红宫廷 · 朱红', '红宫廷 · 橙红', '红宫廷 · 酒红'],
-  pebble: ['溪流混色 · 随机石种', '乳白石', '青灰石', '褐色卵石'],
+  botanical: scenery.botanical.map((v) => v.name),
+  rock: scenery.rock.map((v) => v.name),
+  wood: scenery.wood.map((v) => v.name),
+  grass: scenery.grass.map((v) => v.name),
+  fern: scenery.fern.map((v) => v.name),
+  red: scenery.red.map((v) => v.name),
+  pebble: scenery.pebble.map((v) => v.name),
 }
-export const plants = ['grass', 'fern', 'red']
+export const plants = ['grass', 'fern', 'red', 'botanical']
 export const stages = ['幼苗', '生长期', '成株']
-export const MAX_PEBBLES = 3200
+export const MAX_PEBBLES = aquarium.maxPebbles
 
 // 初始点缀也转换成普通颗粒，和玩家手撒的石子一样可单独移除。
 export function initialPebbles() {
   let seed = 34153
   const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
-  return Array.from({ length: 165 }, () => {
+  return Array.from({ length: Math.min(aquarium.initialPebbles, MAX_PEBBLES) }, () => {
     const x = (random() - 0.5) * 3.5,
       z = (random() - 0.5) * 1.48
     const r = (0.008 + 0.029 * random() ** 2.2) * (Math.abs(x) < 0.42 ? 0.75 : 1)

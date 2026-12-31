@@ -156,6 +156,14 @@ h2 {
   margin-top: 12px;
   grid-template-columns: repeat(3, 1fr);
 }
+.choices.objects[data-group='plants'] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+#studio .choices.objects[data-group='plants'] button {
+  font-size: 12px;
+  padding-inline: 0;
+}
 .sands button {
   height: 60px;
   font-size: 12px;

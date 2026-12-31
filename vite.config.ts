@@ -21,7 +21,7 @@ export default defineConfig({
         const source = [
           await readFile('node_modules/three/LICENSE', 'utf8'),
           await readFile('node_modules/@phosphor-icons/core/LICENSE', 'utf8'),
-          'CC0 textures from Poly Haven: brown_photostudio_02, natural_walnut_veneer, rock_boulder_cracked, sandy_gravel',
+          'CC0 textures from Poly Haven: brown_photostudio_02, natural_walnut_veneer, rock_boulder_cracked, sandy_gravel, dark_rock_02, rough_wood',
           'CC0 hand adapted from Hand_Nails_R by Miodrag Sejic (DigitalN8m4r3), Godot XR Tools',
           'https://github.com/GodotVR/godot-xr-tools/tree/master/addons/godot-xr-tools/hands',
         ].join('\n')

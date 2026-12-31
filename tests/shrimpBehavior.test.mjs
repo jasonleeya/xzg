@@ -80,6 +80,39 @@ test('底床拾食中受惊会丢下余粮并卷腹后弹，暂停时姿态保�
   for (let i = 0; i < 200; i++) s.step(dt, group, [])
   assert(s.landed && !s.fleeing)
 })
+test('凸岩上能游离或贴着侧壁下行，不能反复原地起落或爬玻璃', () => {
+  const garden = makeGarden(new Group(), new MeshBasicMaterial())
+  const layout = initialLayout()
+  layout.preset = false
+  layout.items = [{ kind: 'rock', x: 0, z: 0, size: 1, variant: 2, seed: 101 }]
+  garden.update(layout)
+  const map = garden.habitat(layout.heights)
+  const s = new Shrimp(0),
+    group = [s]
+  s.setHabitat(map, group)
+  s.position.set(0, map.surface(0, 0) + 0.06, 0)
+  s.mode = 'land'
+  s.landed = false
+  let left = false,
+    switched = 0,
+    prev = ''
+  for (let i = 0; i < 25 * 40; i++) {
+    const before = s.position.clone()
+    s.step(0.025, group, [])
+    if (s.mode === 'swim' && prev !== s.mode) switched++
+    if (s.landed && s.position.y < map.shrimp.ground(s.position.x, s.position.z) + 0.009) {
+      left = true
+      break
+    }
+    assert(before.distanceTo(s.position) < 0.018)
+    prev = s.mode
+  }
+  assert(left && switched < 4, '应能离开石面并回到底床')
+  layout.items = []
+  garden.update(layout)
+  assert.equal(garden.habitat(layout.heights).shrimp.climbs.length, 0)
+})
+
 test('实景中的樱花虾会爬高、藏身、梳理和刮食，造景移除后离开旧路线', () => {
   const garden = makeGarden(new Group(), new MeshBasicMaterial())
   const layout = initialLayout()

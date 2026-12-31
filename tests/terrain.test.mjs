@@ -8,7 +8,14 @@ import {
   stamp,
   paintLine,
 } from '../src/editor/terrain.ts'
-import { createHistory, parseLayout, serialize, initialLayout, totalLife } from '../src/editor/state.ts'
+import {
+  createHistory,
+  parseLayout,
+  serialize,
+  initialLayout,
+  totalLife,
+  MAX_LIFE,
+} from '../src/editor/state.ts'
 const brush = { radius: 0.2, strength: 0.72, tool: 'raise' }
 test('堆砂只改变笔刷范围内的网格，平滑消除尖峰', () => {
   const heights = makeHeights().fill(0.22)
@@ -72,15 +79,15 @@ test('旧锦鲤花色种群合并为同一物种，并在合并后检查数量�
   assert.throws(() => parseLayout(JSON.stringify(legacy)), /生物数量有误/)
 
   // 四种旧花色相加刚好到达全缸上限时仍可导入。
-  legacy.life = { koi: 58, gold: 3, tancho: 1, tricolor: 2 }
-  assert.equal(parseLayout(JSON.stringify(legacy)).life.koi, 64)
+  legacy.life = { koi: MAX_LIFE - 6, gold: 3, tancho: 1, tricolor: 2 }
+  assert.equal(parseLayout(JSON.stringify(legacy)).life.koi, MAX_LIFE)
 
   // 单是锦鲤花色合并后超限就应拒绝，不能在存档导入时悄悄截断。
   legacy.life.tricolor = 3
   assert.throws(() => parseLayout(JSON.stringify(legacy)), /生物数量有误/)
 
-  // 合并后的锦鲤合法，但加上其他鱼以后全缸超过 64 也应拒绝。
-  legacy.life = { koi: 58, gold: 3, tancho: 1, neon: 3 }
+  // 合并后的锦鲤合法，但加上其他鱼以后全缸超限也应拒绝。
+  legacy.life = { koi: MAX_LIFE - 6, gold: 3, tancho: 1, neon: 3 }
   assert.throws(() => parseLayout(JSON.stringify(legacy)), /生物数量有误/)
 
   // 相同的迁移规则同时适用于更早的 v1 布局。
