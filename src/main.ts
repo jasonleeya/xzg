@@ -5,10 +5,11 @@ import { plantLibrary } from './aquascape/plants.ts'
 import { createHistory } from './editor/state.ts'
 import { heightAt } from './editor/terrain.ts'
 import { createEditor } from './editor/controller.ts'
-import { makeWater, time, wrapPhases, stepRipples } from './water/optics.ts'
+import { makeWater, time, wrapPhases, stepRipples, lamp, lampColor } from './water/optics.ts'
 import { roomScene } from './room.ts'
 import { materialSystem } from './water/materials.ts'
 import { makeGarden } from './aquascape/garden.ts'
+import { makeLamp } from './aquascape/lamp.ts'
 import { makeFish } from './fish/fish.ts'
 import { loadFishModels, releaseTemplateCpuCopies } from './fish/fishAssets.ts'
 import { createFeeder } from './feeder/controller.ts'
@@ -106,6 +107,27 @@ async function start() {
   }
   const mealStatus = $('mealStatus') as FlexibleElement
   const feeder = await createFeeder({ canvas, camera, room, fish, redraw, notify })
+  // 背夹水草灯：灯体在房间景，聚光灯在内景照亮鱼群；强度与色温由设置面板驱动。
+  const lampFixture = makeLamp(room, inner)
+  // 色温以原始主灯色（0xfff3dc 暖白）为基准插值：Color.set/lerp 走
+  // sRGB→线性转换，色温归零时精确还原初始观感（setRGB 不做转换，会漂移）。
+  const keyNeutral = new THREE.Color(0xfff3dc)
+  const keyWarm = new THREE.Color(0xffd9a8)
+  const keyCool = new THREE.Color(0xcfe6ff)
+  const stripWarm = new THREE.Color(0xffdba8)
+  const stripCool = new THREE.Color(0xd6e8ff)
+  const setLamp = (intensity: number, tone: number) => {
+    lamp.value = intensity
+    const warm = new THREE.Vector3(1.18, 1.0, 0.74)
+    const cool = new THREE.Vector3(0.82, 0.94, 1.22)
+    const s = Math.max(-1, Math.min(1, tone))
+    const mixTo = (k: number) => (s < 0 ? 1 + (warm.getComponent(k) - 1) * -s : 1 + (cool.getComponent(k) - 1) * s)
+    lampColor.value.set(mixTo(0), mixTo(1), mixTo(2))
+    neonFill.intensity = 1.45 * intensity
+    neonKey.intensity = 1.8 * intensity
+    neonKey.color.copy(keyNeutral).lerp(s < 0 ? keyWarm : keyCool, Math.abs(s))
+    lampFixture.setLamp(intensity, tone, keyNeutral, s < 0 ? stripWarm : stripCool, Math.abs(s))
+  }
   let debugPanel
   const editor = createEditor({
     history,
@@ -160,6 +182,7 @@ async function start() {
     toggleFeed,
     exitModes: () => feedMode(false),
     choose: controls.choose,
+    onLamp: setLamp,
     closeDebug: () => {
       if (import.meta.env.DEV) debugPanel.close()
     },
@@ -263,6 +286,16 @@ async function start() {
   tick(last)
   $('splash').classList.add('done')
   // 开发期性能探针：调试脚本通过 CDP 采样并读取 renderer.info。
-  if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__renderer = gl
+  if (import.meta.env.DEV) {
+    ;(window as unknown as Record<string, unknown>).__renderer = gl
+    // WebGPU 迁移可行性探测（阶段 0）：积累真实环境的支持覆盖率。
+    ;('gpu' in navigator
+      ? (navigator as { gpu: { requestAdapter(): Promise<unknown> } }).gpu
+        .requestAdapter()
+        .then((a) => console.info('WebGPU 适配器可用:', a ? '是' : '否'))
+        .catch(() => console.info('WebGPU 探测失败，走 WebGL2'))
+      : Promise.resolve(console.info('WebGPU 不可用：将依赖 WebGL2 降级'))
+    ).catch(() => {})
+  }
 }
 start().catch(fail)

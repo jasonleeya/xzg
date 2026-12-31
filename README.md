@@ -58,7 +58,7 @@ npm test
 npm run dev
 ```
 
-打开[本机开发页面](http://127.0.0.1:5173/)，按 Ctrl+C 停止服务。开发时 Vite 按模块加载源码，保留文件名、函数名和注释。Three.js 随工程依赖一起安装。
+打开[本机开发页面](http://127.0.0.1:1997/)，按 Ctrl+C 停止服务。开发时 Vite 按模块加载源码，保留文件名、函数名和注释。Three.js 随工程依赖一起安装。
 
 **游戏调试**仅在开发页面提供。按 **F2** 或点右上角的小虫图标打开，按 **Esc** 关闭。发布构建会移除面板、快捷键和采样代码。
 
@@ -70,7 +70,7 @@ npm run dev
 
 每个物种使用一个 GLB，花色变化可在 `assets/fish/<species-id>/<material-name>/<pattern-name>.png` 添加纹理。同一花色名下可组合身体、鱼尾和鱼鳍贴图。鱼群中的个体会轮流使用检测到的花色。详细导出约定见 [`assets/fish/README.md`](assets/fish/README.md)。
 
-**开发页和预览页的自动存档互相独立。** 浏览器按协议、主机和端口区分存储空间。即使在同一台电脑，`127.0.0.1:5173` 与 `127.0.0.1:4173` 也各有一份造景。切换前可先导出 JSON，再到目标页面导入。
+**开发页和预览页的自动存档互相独立。** 浏览器按协议、主机和端口区分存储空间。即使在同一台电脑，`127.0.0.1:1997` 与 `127.0.0.1:4173` 也各有一份造景。切换前可先导出 JSON，再到目标页面导入。
 
 | 命令                     | 作用                                                                                  |
 | ------------------------ | ------------------------------------------------------------------------------------- |
@@ -81,7 +81,7 @@ npm run dev
 | `npm run test:browser`   | 测试同源资源加载、观察模式、光学、投喂和移动布局                                      |
 | `npm run test:editor`    | 测试造景、存档、导入导出和触屏操作                                                    |
 | `npm run test:aquascape` | 测试逐粒撒石、分层、沉木、水草阶段和逐颗投喂                                          |
-| `npm run test:debug`     | 验证帧率、内存采样、分组调值和存档隔离。需先用 `npm run dev` 启动 5173 开发页               |
+| `npm run test:debug`     | 验证帧率、内存采样、分组调值和存档隔离。需先用 `npm run dev` 启动 1997 开发页               |
 | `npm run format`         | 使用 Prettier 格式化源文件                                                            |
 | `node compare.mjs`       | 在 `dist/Optics.jpg` 生成光学对照图，可传入其他 JPG 输出路径                          |
 
@@ -90,10 +90,10 @@ npm run dev
 浏览器测试、光学对照图和[贴图性能测试](docs/贴图性能.md#如何复测)需要本机 Google Chrome。除开发调试面板测试外，先构建一次，脚本会自动在临时端口预览 `dist/`，结束后关闭服务。也可把已启动的开发页面地址放在第一个参数，直接检查当前源码。
 
 ```sh
-npm run test:browser -- http://127.0.0.1:5173/
-npm run test:editor -- http://127.0.0.1:5173/
-npm run test:aquascape -- http://127.0.0.1:5173/
-node compare.mjs http://127.0.0.1:5173/ dist/Optics.jpg
+npm run test:browser -- http://127.0.0.1:1997/
+npm run test:editor -- http://127.0.0.1:1997/
+npm run test:aquascape -- http://127.0.0.1:1997/
+node compare.mjs http://127.0.0.1:1997/ dist/Optics.jpg
 ```
 
 ## 文件说明

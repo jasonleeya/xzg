@@ -174,7 +174,7 @@ h2 {
   height: 22px;
   border-radius: 8px;
   background: url('../../assets/sand.jpg') center / 190px;
-  border: 1px solid #16352c2e;
+  border: 1px solid #ffffff24;
 }
 .sands button:first-child i {
   filter: brightness(1.34) saturate(1.6);
@@ -222,7 +222,7 @@ h2 {
   font-weight: 600;
 }
 #finish:hover {
-  background: #b1f3da;
+  background: #f4fffa;
 }
 #species .animal {
   height: 55px;
@@ -269,7 +269,7 @@ h2 {
 }
 #brushRing circle {
   fill: #fff;
-  stroke: #162d25;
+  stroke: #232e2b;
   stroke-width: 1px;
 }
 @media (max-width: 1010px), (max-height: 650px) {
@@ -518,7 +518,7 @@ select:hover {
   border-radius: 0;
 }
 #studio #profile button[aria-pressed='true'] {
-  color: var(--accent);
+  color: var(--ink);
   background: #99f2d625;
 }
 #studio #profile button:hover {
@@ -573,7 +573,7 @@ select:hover {
   }
 }
 #studio .studio-body {
-  scrollbar-color: #7a9792 transparent;
+  scrollbar-color: #8b9a96 transparent;
 }
 @media (min-height: 840px) and (min-width: 761px) {
   #studio [data-tools='sand'] h2 {

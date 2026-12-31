@@ -14,7 +14,7 @@
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: #7a9792 transparent;
+  scrollbar-color: #8b9a96 transparent;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
@@ -51,7 +51,7 @@
   user-select: none;
 }
 #debugPanel summary::marker {
-  color: var(--accent);
+  color: var(--ink);
 }
 #debugPanel section {
   padding-bottom: 5px;
@@ -83,7 +83,7 @@
   margin-top: 2px;
 }
 #debugPanel .config-row small[data-origin='species'] {
-  color: var(--accent);
+  color: var(--ink);
 }
 #debugPanel .config-row small:is([data-origin='temporary'], [data-origin='sessionDefault']) {
   color: var(--peach);
@@ -99,7 +99,7 @@
 }
 #debugPanel #configPath {
   font-size: 11px;
-  color: var(--accent);
+  color: var(--ink);
   overflow-wrap: anywhere;
   user-select: text;
 }
@@ -124,7 +124,7 @@
   padding-bottom: 5px;
 }
 #debugPanel .debug-details b {
-  color: var(--accent);
+  color: var(--ink);
   text-align: right;
 }
 #debugPanel .debug-note {
@@ -150,7 +150,7 @@
   display: block;
   margin-top: 3px;
   font-size: 16px;
-  color: var(--accent);
+  color: var(--ink);
   font-weight: 600;
 }
 #debugPanel fieldset {
@@ -215,7 +215,7 @@
   font-weight: 600;
 }
 #debugPanel #debugEmpty:enabled:hover {
-  background-color: #b1f3da;
+  background-color: #f4fffa;
 }
 #debugPanel .settings-heading,
 #debugPanel .panel-bottom {

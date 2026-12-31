@@ -13,6 +13,7 @@ export function createUi({
   exitModes,
   choose,
   closeDebug,
+  onLamp,
 }) {
   const $ = (id) => document.getElementById(id) as FlexibleElement
   function pause(next) {
@@ -46,13 +47,24 @@ export function createUi({
     $('amount').textContent = $('wave').value + '%'
     redraw()
   }
+  $('lamp').oninput = $('lampTone').oninput = () => {
+    const intensity = Number($('lamp').value) / 100
+    const tone = Number($('lampTone').value) / 100
+    $('lampValue').textContent = $('lamp').value + '%'
+    $('lampToneValue').textContent = String($('lampTone').value)
+    onLamp(intensity, tone)
+    redraw()
+  }
   $('reset').onclick = () => {
     $('wave').value = 35
     $('tint').value = 0
     $('optics').checked = true
+    $('lamp').value = 100
+    $('lampTone').value = 0
     ;($('tint').oninput as () => void)()
     ;($('wave').oninput as () => void)()
     ;($('optics').onchange as () => void)()
+    ;(($('lamp').oninput as () => void)())
   }
   function clean() {
     closeDebug()

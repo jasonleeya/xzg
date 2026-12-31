@@ -79,6 +79,8 @@ const frag =
   medium +
   `
 uniform float water;
+uniform float lamp;
+uniform vec3 lampColor;
 uniform float t068,tn084,t084,tn054,t067,tn067;
 uniform bool dry,contours;
 uniform sampler2D shadowTex,sand,stone,norm,bedMap;
@@ -280,12 +282,12 @@ void main(){
  float pool=1.-.39*dot(loc,loc);
  float illumination=pool*(.44+.76*diffuse)*sha;
  if(id>2.5&&id<3.5)illumination=pool*(.69+.54*abs(dot(N,L)))*(.18+.82*sha);
- vec3 light=vec3(1.012,1.02,.988)*illumination;
- c=c*light+hilite*sha;
+ vec3 light=vec3(1.012,1.02,.988)*illumination*lamp*lampColor;
+ c=c*light+hilite*sha*lamp;
  if(id>3.5&&id<7.5){
    float spec=pow(max(dot(N,normalize(L+V)),0.),18.);
    float edge=clamp(1.-abs(dot(N,V)),0.,1.);
-   c=col*(.71+.36*diffuse+.08*N.y);
+   c=col*(.71+.36*diffuse+.08*N.y)*lamp*lampColor;
    if(id<4.5){
      vec2 s=vUv*vec2(28.,28.);
      s.x+=mod(floor(s.y),2.)*.5;
@@ -300,7 +302,7 @@ void main(){
      c+=vec3(.46)*pow(max(0.,dot(N,normalize(V+vec3(-.7,.9,.32)))),85.);
    }
    c*=.88+.16*sha;
-   if(id>6.5)c=col;
+   if(id>6.5)c=col*lamp*lampColor;
  }
  if(dry){
    // 1 个世界单位为 25 cm。用屏幕导数保持不同坡度上的线宽一致。
@@ -316,6 +318,7 @@ void main(){
    return;
  }
  float caustic=lightLines(lightUV(p)*vec2(4.95,2.55),t068,tn084,t084)*.65+lightLines(p.xz*1.07+p.y*.2,tn054,tn067,tn067)*.35;
+ caustic*=lamp;
  c*=1.+water*caustic*(id>3.5?.095:.21)*sha;
  // Apply the same water attenuation to opaque objects and the background.
  vec3 dir=normalize(cameraPosition-p);

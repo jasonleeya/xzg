@@ -136,7 +136,7 @@ label {
   margin: 18px 0 8px;
 }
 output {
-  color: var(--accent);
+  color: var(--ink);
 }
 aside button {
   padding: 6px 10px;
@@ -225,7 +225,7 @@ input[type='range'] {
   padding: 10px 12px;
   border-radius: 18px;
   scrollbar-width: thin;
-  scrollbar-color: #7a9792 transparent;
+  scrollbar-color: #8b9a96 transparent;
 }
 #lifeRows {
   display: grid;
@@ -275,7 +275,7 @@ input[type='range'] {
   margin-bottom: 6px;
 }
 #infoCard .line span {
-  color: var(--accent);
+  color: var(--ink);
   font-weight: 600;
 }
 #infoCard .kv {

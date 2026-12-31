@@ -102,7 +102,11 @@ export const tint = { value: 0 }
 // 排水是独立的显示模式，不改变玩家保存的光学开关、染色和波幅。
 export const dry = { value: false }
 // time 保留给 JS 侧模拟使用；着色器一律消费卷绕后的 phases。
-export const uniforms = { water, optics, ripples, tint, dry, ...phases }
+// 可调节灯光：强度倍率（1 为当前默认观感）与灯色（1,1,1 为中性）。
+// 着色器侧作用于照明、焦散与光柱；GLB 鱼的 PBR 灯由 main 同步缩放。
+export const lamp = { value: 1 }
+export const lampColor = { value: new THREE.Vector3(1, 1, 1) }
+export const uniforms = { water, optics, ripples, tint, dry, lamp, lampColor, ...phases }
 // The zero setting represents clear fresh water. Tint increases the
 // wavelength dependence of attenuation and the contribution of scattered light.
 export const medium = `
@@ -194,6 +198,7 @@ uniform mat4 projectionMatrix;
 uniform vec2 resolution;
 uniform sampler2D image,depthMap;
 uniform float t013;
+uniform float lamp;
 float fresnel(float u,float eta){
  float c=sqrt(max(0.,1.-eta*eta*(1.-u*u)));
  vec2 f=vec2(eta*u-c,u-eta*c)/max(vec2(.0001),vec2(eta*u+c,u+eta*c));
@@ -258,7 +263,7 @@ void main(){
  vec3 rear=roomLight(displaced,outgoing,1.50+.7*tint);
  rear=throughWater(rear,dist,level);
  float shafts=(exitPoint.x+.38*exitPoint.z)*25.+3.*cos(exitPoint.x*9.+t013)+level*12.;
- rear+=vec3(.018,.020,.016)*pow(max(sin(shafts),0.),3.)*level*abs(exitN.z);
+ rear+=vec3(.018,.020,.016)*pow(max(sin(shafts),0.),3.)*level*abs(exitN.z)*lamp;
  if(tir>0.){
     vec3 bounce=reflect(ray,interfaceN);
     float thickness=dot(abs(face),vec3(3.6,1.655,1.56));

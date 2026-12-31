@@ -3,20 +3,21 @@
   color-scheme: dark;
   --pad: clamp(18px, 2.6vw, 48px);
   --bottom: max(16px, env(safe-area-inset-bottom));
-  --ink: #f4f8f5;
-  --muted: #bdd0cc;
-  --accent: #a3efd7;
-  --deep: #102c2b;
+  --ink: #f2f7f5;
+  --muted: #a7b6b2;
+  --accent: #ffffff;
+  --deep: #1c2628;
   --peach: #ffb58b;
-  --line: #efffff24;
-  --tile: #e7fffc11;
-  --hover: #e7fffc20;
-  --bar: rgb(12 27 30 / 63%);
-  --sheet: rgb(15 32 35 / 87%);
-  --shadow: 0 8px 30px #04101238, inset 0 1px #ffffff0d;
+  --line: #ffffff26;
+  --tile: #ffffff14;
+  --hover: #ffffff26;
+  /* 白磨砂：比上一版再透一档（0.4 → 0.30/0.38） */
+  --bar: rgb(16 24 26 / 38%);
+  --sheet: rgb(16 24 26 / 52%);
+  --shadow: 0 8px 30px #04090a59, inset 0 1px #ffffff2b;
 }
 .shade {
-  background: linear-gradient(#0614166b, transparent 18% 76%, #0413159c);
+  background: linear-gradient(#0614164d, transparent 18% 76%, #04131573);
 }
 button {
   -webkit-tap-highlight-color: transparent;
@@ -52,7 +53,7 @@ select {
     600 9px/1.2 'Segoe UI',
     sans-serif;
   letter-spacing: 0.46em;
-  color: #e6f6ef;
+  color: #f2f7f5b8;
 }
 nav,
 .dock,
@@ -63,7 +64,7 @@ aside,
 #infoCard,
 #studio {
   background: var(--bar);
-  border: 1px solid #ffffff32;
+  border: 1px solid #ffffff26;
   box-shadow: var(--shadow);
   -webkit-backdrop-filter: blur(18px);
   backdrop-filter: blur(18px);
@@ -81,8 +82,8 @@ nav button,
 }
 nav button:is([aria-expanded='true'], [aria-pressed='true']),
 #pause[aria-label='继续播放'] {
-  color: var(--accent);
-  background: #a3efd71f;
+  color: var(--ink);
+  background: #ffffff3d;
 }
 #show {
   opacity: 0.8;
@@ -107,7 +108,7 @@ nav button:hover,
   letter-spacing: 0.07em;
   gap: 5px;
   border-radius: 16px;
-  color: #e4efeb;
+  color: #dfe9e6;
   padding: 0;
   transition:
     background-color 0.22s,
@@ -122,9 +123,9 @@ nav button:hover,
   transform: scale(0.93);
 }
 .dock .views button[aria-pressed='true'] {
-  background: #a3efd720;
-  color: var(--accent);
-  box-shadow: inset 0 0 0 1px #a3efd733;
+  background: #ffffff33;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px #ffffff59;
   font-weight: 600;
 }
 .dock .views:first-child::after {
@@ -133,7 +134,7 @@ nav button:hover,
   width: 1px;
   height: 32px;
   margin: 0 4px 0 8px;
-  background: #eefefd38;
+  background: #ffffff2b;
 }
 #feed {
   color: #43271b;
@@ -149,13 +150,13 @@ nav button:hover,
 }
 #guide {
   font-size: 12px;
-  color: #f6fffcdf;
+  color: #f2f7f5d9;
 }
 #guide kbd[data-mouse] {
   color: var(--ink);
 }
 #guide .context {
-  color: #ffd1b1;
+  color: #b46338;
 }
 #mealStatus {
   padding: 11px 20px;
@@ -181,7 +182,7 @@ aside,
   background: var(--sheet);
   border-color: var(--line);
   scrollbar-width: thin;
-  scrollbar-color: #7a9792 transparent;
+  scrollbar-color: #8b9a96 transparent;
 }
 aside strong,
 h1 {
@@ -191,7 +192,7 @@ h1 {
 }
 aside strong svg,
 #studio h1 svg {
-  color: var(--accent);
+  color: var(--ink);
   width: 22px;
   height: 22px;
 }
@@ -230,8 +231,8 @@ aside strong svg,
   background: var(--tile);
 }
 #lifeRows button[aria-pressed='true'] {
-  color: var(--accent);
-  background: #a3efd71f;
+  color: var(--ink);
+  background: #ffffff3d;
 }
 #lifeRows .nm {
   display: flex;
@@ -269,7 +270,7 @@ input[role='switch'] {
   padding: 3px;
   border-radius: 20px;
   margin: 0;
-  background: #526262;
+  background: #ffffff30;
   transition: background-color 0.2s;
 }
 input[role='switch']::before {
@@ -289,12 +290,12 @@ input[role='switch']:checked::before {
   transform: translateX(17px);
 }
 select option {
-  background: #192e30;
+  background: #141d1f;
   color: var(--ink);
 }
 #studio {
   border-radius: 23px 0 0 23px;
-  background: #122426f5;
+  background: rgb(16 24 26 / 62%);
 }
 .studio-tabs button,
 #finish {
@@ -302,9 +303,9 @@ select option {
 }
 #studio .choices button[aria-pressed='true'],
 #studio .row-action[aria-pressed='true'] {
-  background: #a3efd71c;
-  color: var(--accent);
-  box-shadow: inset 0 0 0 1px #a3efd78a;
+  background: #ffffff38;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px #ffffff8f;
 }
 #studio .sands button {
   font-size: 12px;
@@ -488,14 +489,14 @@ select option {
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   :root {
-    --bar: #102124;
-    --sheet: #112628;
+    --bar: #141d1f;
+    --sheet: #182224;
   }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root {
-    --bar: #102124ed;
-    --sheet: #112628f7;
+    --bar: #141d1fed;
+    --sheet: #182224f7;
   }
 }
 

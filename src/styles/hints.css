@@ -45,11 +45,11 @@
     'Microsoft YaHei',
     sans-serif;
   min-width: 21px;
-  border: 1px solid #ffffff4a;
+  border: 1px solid #ffffff38;
   height: 20px;
   border-radius: 5px;
   padding: 0 5px;
-  background: #0c181f6b;
+  background: #ffffff1f;
   white-space: nowrap;
 }
 #guide kbd[data-mouse] {
