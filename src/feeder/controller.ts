@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { W, D, H, RIM, disturb } from '../water/optics.ts'
+import { W, D, H, RIM, disturb, ambient } from '../water/optics.ts'
 import { ration, MAX_PELLETS, PELLET_RADIUS } from '../fish/feeding.ts'
 import { openingHit, release, fall } from './drop.ts'
 import { makeBottle } from './bottle.ts'
@@ -43,8 +43,10 @@ export async function createFeeder({ canvas, camera, room, fish, redraw, notify 
   tool.visible = false
   // 只照亮房间内的投喂道具，水下材质仍走原来的着色器。
   const light = new THREE.DirectionalLight(0xfff7e9, 2.05)
+  // 房间陈设灯跟随环境光：喂食手、瓶与背夹灯体在暗房间里不会悬空发亮。
+  const hemi = new THREE.HemisphereLight(0xfff8eb, 0xeddbca, 1.5)
   light.position.set(-2, 5, 3)
-  room.add(tool, new THREE.HemisphereLight(0xfff8eb, 0xeddbca, 1.5), light)
+  room.add(tool, hemi, light)
   const grains = new THREE.InstancedMesh(
     new THREE.IcosahedronGeometry(PELLET_RADIUS, 1),
     new THREE.MeshStandardMaterial({ color: 0xae5d27, roughness: 0.83 }),
@@ -130,6 +132,9 @@ export async function createFeeder({ canvas, camera, room, fish, redraw, notify 
     return true
   }
   function update(dt, drained) {
+    // 陈设照明与环境光同步（每帧两个赋值，代价可忽略）。
+    light.intensity = 2.05 * ambient.value
+    hemi.intensity = 1.5 * ambient.value
     // pourHold 把 shake 钳在中段 0.5：动画后半段（抬起瓶口）留到松开再播。
     shake = pourHold ? Math.max(0.5, shake - dt / 0.31) : Math.max(0, shake - dt / 0.31)
     if (tool.visible) {

@@ -5,7 +5,7 @@ import { plantLibrary } from './aquascape/plants.ts'
 import { createHistory } from './editor/state.ts'
 import { heightAt } from './editor/terrain.ts'
 import { createEditor } from './editor/controller.ts'
-import { makeWater, time, wrapPhases, stepRipples, lamp, lampColor } from './water/optics.ts'
+import { makeWater, time, wrapPhases, stepRipples, lamp, lampColor, ambient } from './water/optics.ts'
 import { roomScene } from './room.ts'
 import { materialSystem } from './water/materials.ts'
 import { makeGarden } from './aquascape/garden.ts'
@@ -123,10 +123,15 @@ async function start() {
     const s = Math.max(-1, Math.min(1, tone))
     const mixTo = (k: number) => (s < 0 ? 1 + (warm.getComponent(k) - 1) * -s : 1 + (cool.getComponent(k) - 1) * s)
     lampColor.value.set(mixTo(0), mixTo(1), mixTo(2))
-    neonFill.intensity = 1.45 * intensity
+    // neonFill 是环境光：由环境光滑杆驱动，只有水草灯（neonKey/聚光灯）随灯光亮度。
     neonKey.intensity = 1.8 * intensity
     neonKey.color.copy(keyNeutral).lerp(s < 0 ? keyWarm : keyCool, Math.abs(s))
     lampFixture.setLamp(intensity, tone, keyNeutral, s < 0 ? stripWarm : stripCool, Math.abs(s))
+  }
+  // 环境光入口：滑杆与未来的真实时间（昼夜）控制器共用。
+  const setAmbient = (intensity: number) => {
+    ambient.value = intensity
+    neonFill.intensity = 1.45 * intensity
   }
   let debugPanel
   const editor = createEditor({
@@ -183,6 +188,7 @@ async function start() {
     exitModes: () => feedMode(false),
     choose: controls.choose,
     onLamp: setLamp,
+    onAmbient: setAmbient,
     closeDebug: () => {
       if (import.meta.env.DEV) debugPanel.close()
     },

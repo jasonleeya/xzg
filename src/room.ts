@@ -48,7 +48,7 @@ export function roomScene(scene, textures) {
       vec2 foot=max(abs(abs(floorPoint)-vec2(2.52,1.07))-vec2(.115),0.);
       vec2 shadow=max(abs(floorPoint-vec2(.34,-.14))-vec2(2.23,1.04),0.);
       float fade=1.-smoothstep(3.2,6.4,length(floorPoint));
-      vec3 floorCol=mix(vec3(.56,.516,.46),c,.42);
+      vec3 floorCol=mix(vec3(.56,.516,.46)*ambient,c,.42);
       float ao=1.-.78*exp(-length(foot)*9.3);
       ao*=1.-.45*exp(-dot(shadow,shadow)*.62);
       c=mix(c,floorCol*ao,fade);
@@ -76,14 +76,14 @@ export function roomScene(scene, textures) {
    c*=shadow;
    c+=vec3(.054,.060,.047)*pool*shadow;
    c*=.62+.38*smoothstep(-.45,.03,P.y);
-   gl_FragColor=vec4(c,1.);
+   gl_FragColor=vec4(c*ambient,1.);
  `)
   box(0, -0.085, 0, 5.68, 0.17, 2.77, woodMat, 0.032)
   for (let i of [-1, 1])
     for (let j of [-1, 1]) box(i * 2.52, -1.54, j * 1.07, 0.238, 2.88, 0.238, woodMat, 0.028)
   box(0, -0.303, 0, 5.17, 0.29, 2.18, woodMat, 0.018)
   const mat = shader(`float h=pow(1.-abs(dot(I,N)),3.);
-    gl_FragColor=vec4(vec3(.043,.057,.057)+sky(R,3.5)*(.03+.18*h)+max(0.,N.y)*.06,1.);`)
+    gl_FragColor=vec4(ambient*(vec3(.043,.057,.057)+sky(R,3.5)*(.03+.18*h)+max(0.,N.y)*.06),1.);`)
   box(0, 0.024, 0, 3.657, 0.048, 1.617, mat, 0.011)
   const edge = shader(
     `
@@ -91,18 +91,18 @@ export function roomScene(scene, textures) {
     vec3 env=sky(R,1.25);
     vec3 c=mix(vec3(.068,.152,.13),vec3(.71,.84,.79),rim*.56+max(N.y,0.)*.35);
     c+=env*(.39+.25*rim);
-    gl_FragColor=vec4(c,.76);
+    gl_FragColor=vec4(c*ambient,.76);
  `,
     { transparent: true, depthWrite: false },
   )
-  const glint = shader(`gl_FragColor=vec4(vec3(.84,.92,.89)+sky(R,1.2)*.33,.79);`, {
+  const glint = shader(`gl_FragColor=vec4(ambient*(vec3(.84,.92,.89)+sky(R,1.2)*.33),.79);`, {
     transparent: true,
     depthWrite: false,
   })
   const glass = shader(
     `
    float f=.055+.85*pow(1.-abs(dot(I,N)),5.);
-   gl_FragColor=vec4(sky(R,1.5)*.78+vec3(.23,.26,.24),dry ? .017+.08*f : f+.053);`,
+   gl_FragColor=vec4(ambient*(sky(R,1.5)*.78+vec3(.23,.26,.24)),dry ? .017+.08*f : f+.053);`,
     { transparent: true, side: THREE.DoubleSide, depthWrite: false },
   )
   const panes = []

@@ -106,7 +106,20 @@ export const dry = { value: false }
 // 着色器侧作用于照明、焦散与光柱；GLB 鱼的 PBR 灯由 main 同步缩放。
 export const lamp = { value: 1 }
 export const lampColor = { value: new THREE.Vector3(1, 1, 1) }
-export const uniforms = { water, optics, ripples, tint, dry, lamp, lampColor, ...phases }
+// 环境光：房间常驻照明倍率。后续跟随真实时间（昼夜）时由控制器
+// 程序化改写 setAmbient 即可，滑杆与真实时间共用同一入口。
+export const ambient = { value: 1 }
+export const uniforms = {
+  water,
+  optics,
+  ripples,
+  tint,
+  dry,
+  lamp,
+  lampColor,
+  ambient,
+  ...phases,
+}
 // The zero setting represents clear fresh water. Tint increases the
 // wavelength dependence of attenuation and the contribution of scattered light.
 export const medium = `
@@ -120,11 +133,14 @@ vec3 throughWater(vec3 color,float distanceInWater,float level){
 `
 export const environment = `
 uniform sampler2D room;
+uniform float ambient;
 vec3 sky(vec3 d,float blur){
  d=normalize(d);
  vec2 uv=vec2(fract(atan(d.x,-d.z)*.15915494+.901),asin(clamp(d.y,-1.,1.))*.31831+.5);
  vec3 c=textureLod(room,uv,blur).rgb;
- return c*c*(1.04+smoothstep(.79,1.,c.g)*.65)+.012;
+ // 环境光倍率在 HDRI 采样源头生效：房间背景、玻璃与水面的反射、
+ // 透过缸体看到的房间全部随环境光滑杆明暗（sky 只采样房间环境）。
+ return (c*c*(1.04+smoothstep(.79,1.,c.g)*.65)+.012)*ambient;
 }
 // Same projection and white balance inside and outside the aquarium.
 vec3 roomLight(vec3 origin,vec3 direction,float lod){

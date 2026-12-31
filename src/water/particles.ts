@@ -31,7 +31,7 @@ export function makeParticles(scene, shared) {
       bend +
       `
   attribute vec3 param;
-  uniform float tP,t093,t127,t054,height;
+  uniform float tP,t093,t127,t054,height,lamp,ambient;
   varying float bubble,alpha;
   void main(){
     vec3 p=position;
@@ -40,7 +40,8 @@ export function makeParticles(scene, shared) {
     p.y=.225+a*1.47;
     p.x+=.037*sin(p.y*7.+t093+param.z)+.045*sin(t127+param.z*.34)*a;
     p.z+=.036*sin(a*6.+t054+param.z);
-    alpha=smoothstep(.0,.09,a)*(1.-smoothstep(.948,1.,a));
+    // 气泡与悬浮微粒被水草灯照亮：关灯时保留环境光底亮。
+    alpha=smoothstep(.0,.09,a)*(1.-smoothstep(.948,1.,a))*(.45+.55*lamp);
     gl_Position=projectionMatrix*viewMatrix*vec4(apparent(p),1.);
     gl_PointSize=max(1.,height*.56*projectionMatrix[1][1]*param.x/gl_Position.w);
   }`,

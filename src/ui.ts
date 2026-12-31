@@ -14,6 +14,7 @@ export function createUi({
   choose,
   closeDebug,
   onLamp,
+  onAmbient,
 }) {
   const $ = (id) => document.getElementById(id) as FlexibleElement
   function pause(next) {
@@ -47,6 +48,12 @@ export function createUi({
     $('amount').textContent = $('wave').value + '%'
     redraw()
   }
+  $('ambient').oninput = () => {
+    const a = Number($('ambient').value) / 100
+    $('ambientValue').textContent = $('ambient').value + '%'
+    onAmbient(a)
+    redraw()
+  }
   $('lamp').oninput = $('lampTone').oninput = () => {
     const intensity = Number($('lamp').value) / 100
     const tone = Number($('lampTone').value) / 100
@@ -59,11 +66,13 @@ export function createUi({
     $('wave').value = 35
     $('tint').value = 0
     $('optics').checked = true
+    $('ambient').value = 100
     $('lamp').value = 100
     $('lampTone').value = 0
     ;($('tint').oninput as () => void)()
     ;($('wave').oninput as () => void)()
     ;($('optics').onchange as () => void)()
+    ;($('ambient').oninput as () => void)()
     ;(($('lamp').oninput as () => void)())
   }
   function clean() {

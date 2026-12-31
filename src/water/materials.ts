@@ -80,6 +80,7 @@ const frag =
   `
 uniform float water;
 uniform float lamp;
+uniform float ambient;
 uniform vec3 lampColor;
 uniform float t068,tn084,t084,tn054,t067,tn067;
 uniform bool dry,contours;
@@ -282,12 +283,14 @@ void main(){
  float pool=1.-.39*dot(loc,loc);
  float illumination=pool*(.44+.76*diffuse)*sha;
  if(id>2.5&&id<3.5)illumination=pool*(.69+.54*abs(dot(N,L)))*(.18+.82*sha);
- vec3 light=vec3(1.012,1.02,.988)*illumination*lamp*lampColor;
- c=c*light+hilite*sha*lamp;
+ // 环境光（房间常驻 45%）与水草灯（可调 55%，带色温）相加：
+ // 灯调到 0 也不会暗过环境光；100% 时恰好还原默认观感。
+ vec3 light=vec3(1.012,1.02,.988)*illumination*.45*ambient+lampColor*illumination*.55*lamp;
+ c=c*light+hilite*sha*(.45*ambient+.55*lamp);
  if(id>3.5&&id<7.5){
    float spec=pow(max(dot(N,normalize(L+V)),0.),18.);
    float edge=clamp(1.-abs(dot(N,V)),0.,1.);
-   c=col*(.71+.36*diffuse+.08*N.y)*lamp*lampColor;
+   c=col*(.71+.36*diffuse+.08*N.y)*.45*ambient+col*lampColor*(.71+.36*diffuse+.08*N.y)*.55*lamp;
    if(id<4.5){
      vec2 s=vUv*vec2(28.,28.);
      s.x+=mod(floor(s.y),2.)*.5;
@@ -302,7 +305,7 @@ void main(){
      c+=vec3(.46)*pow(max(0.,dot(N,normalize(V+vec3(-.7,.9,.32)))),85.);
    }
    c*=.88+.16*sha;
-   if(id>6.5)c=col*lamp*lampColor;
+   if(id>6.5)c=col*(.45*ambient+.55*lamp*lampColor);
  }
  if(dry){
    // 1 个世界单位为 25 cm。用屏幕导数保持不同坡度上的线宽一致。
