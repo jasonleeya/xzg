@@ -4,6 +4,7 @@ import { installConfigPanel } from './configPanel.ts'
 import { feed } from '../config/game.ts'
 import { MIN_BITE_INTERVAL } from '../fish/feeding.ts'
 import { createMemorySampler } from './memory.ts'
+import { writeFishAttribute } from '../fish/fishAttributes.ts'
 
 const parameters = [
   ['portion', '每次投喂', 1, feed.maxPellets, '粒'],
@@ -101,6 +102,16 @@ export function createDebugPanel(debug) {
           <input id="debugSatietyRange" aria-label="调整饱食度" type="range" min="0" max="100">
           <input id="debugSatiety" type="number" min="0" max="100" step="1">%
         </div>
+        <div class="line" title="选择多个个体时显示平均值。直接调节惊吓值不会触发卷腹或冲刺。">
+          <label for="debugFear">设置惊吓值</label>
+          <input id="debugFearRange" aria-label="调整惊吓值" type="range" min="0" max="100">
+          <input id="debugFear" type="number" min="0" max="100" step="1">点
+        </div>
+        <div class="line" title="胆量越高，受惊时增加的点数越少。多选时显示平均值，修改会统一所选个体的胆量。">
+          <label for="debugBoldness">设置胆量</label>
+          <input id="debugBoldnessRange" aria-label="调整胆量" type="range" min="0" max="100">
+          <input id="debugBoldness" type="number" min="0" max="100" step="1">点
+        </div>
         <div class="actions">
           <button id="debugEmpty" title="同时清除所选个体的吞咽冷却">清空饱食度</button>
           <button id="debugFull">立即喂饱</button>
@@ -136,6 +147,10 @@ export function createDebugPanel(debug) {
   const individual = find('#debugFish')
   const slider = find('#debugSatietyRange')
   const number = find('#debugSatiety')
+  const attributes = [
+    { key: 'fear', range: find('#debugFearRange'), input: find('#debugFear') },
+    { key: 'boldness', range: find('#debugBoldnessRange'), input: find('#debugBoldness') },
+  ]
   let roster = null
   let overviewTimer, feedingTimer
   const overview = panel.querySelector<HTMLDetailsElement>('#overviewGroup')
@@ -217,6 +232,12 @@ export function createDebugPanel(debug) {
     find('fieldset').disabled = !count
     slider.value = Math.round(average)
     if (document.activeElement !== number) number.value = slider.value
+    for (const { key, range, input } of attributes) {
+      range.value = count
+        ? Math.round(targets.reduce((n, f) => n + (f.attributes?.[key] ?? 0), 0) / count)
+        : 0
+      if (document.activeElement !== input) input.value = range.value
+    }
   }
   type.onchange = () => {
     fillIndividuals()
@@ -254,6 +275,14 @@ export function createDebugPanel(debug) {
   }
   bindNumber(number, () => slider.value, setSatiety)
   slider.oninput = () => setSatiety(slider.valueAsNumber)
+  for (const { key, range, input } of attributes) {
+    const update = (value: number) => {
+      for (const animal of selected()) writeFishAttribute(animal, key, value)
+      refreshFeeding()
+    }
+    bindNumber(input, () => range.value, update)
+    range.oninput = () => update(range.valueAsNumber)
+  }
   find('#debugEmpty').onclick = () => setSatiety(0)
   find('#debugFull').onclick = () => setSatiety(100)
   find('#debugCooldown').onclick = () => {

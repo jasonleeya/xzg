@@ -3,7 +3,12 @@ import { H } from '../water/optics.ts'
 import { recovery } from '../config/game.ts'
 import { fishById, fishDefaults, type FishSpecies } from '../config/fish/index.ts'
 import { mouth } from './fishMouth.ts'
-import { attachFishAttributes, type FishAttributes } from './fishAttributes.ts'
+import {
+  attachFishAttributes,
+  individualBoldness,
+  stepCondition,
+  type FishAttributes,
+} from './fishAttributes.ts'
 import type { Pellet } from './feeding.ts'
 import type { HabitatMap } from '../aquascape/habitat.ts'
 
@@ -109,6 +114,7 @@ export function createSwimmer({
   profile,
   small = profile?.small ?? false,
   seed = 1,
+  ordinal = Math.round(seed * 10000),
   attributes = {},
 }: {
   x: number
@@ -120,6 +126,7 @@ export function createSwimmer({
   profile?: FishSpecies
   small?: boolean
   seed?: number
+  ordinal?: number
   attributes?: Partial<FishAttributes>
 }): Swimmer {
   const cruise = pace * (profile ?? fishDefaults[small ? 'small' : 'large']).speedMultiplier
@@ -173,12 +180,14 @@ export function createSwimmer({
       desiredSpeed: cruise,
       yieldUrgency: 0,
     },
-    attributes,
+    { boldness: individualBoldness(profile?.id ?? 'fish', ordinal), ...attributes },
   )
 }
 
 // 偶尔大幅转向，其余时间小幅探索，游动和滑行的时长因鱼而异。
 function wander(fish: Swimmer, dt: number) {
+  const profile = fish.profile ?? fishDefaults[fish.small ? 'small' : 'large']
+  stepCondition(fish, dt, profile.calmRate, fish.speed / max(0.001, fish.cruise))
   fish.clock += dt
   fish.escapeFor = max(0, fish.escapeFor - dt)
   fish.backFor = max(0, fish.backFor - dt)

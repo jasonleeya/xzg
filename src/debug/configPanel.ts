@@ -38,12 +38,15 @@ const labels: Record<string, string> = {
   scientificName: '学名',
   group: '类别',
   displayLengthCm: '标称体长（厘米）',
+  preferredZone: '偏好水层',
+  diet: '食性',
+  coverAffinity: '遮蔽偏好（0–1）',
+  schoolAffinity: '群游倾向（0–1）',
+  territoriality: '领地性（0–1）',
   small: '小型鱼',
   patterns: '花色顺序',
   color: '颜色',
   grabDistance: '平面拾食半径',
-  cruiseChance: '巡游概率（0–1）',
-  cruiseSpeed: '巡游速度（单位/秒）',
   plantPassageCm: '草底穿行高度（厘米）',
   eatSeconds: '啃食时长（秒）',
   shelterSeconds: '躲藏时长（秒）',
@@ -128,13 +131,6 @@ function catalog(session: ConfigSession): Record<keyof typeof types, Item[]> {
   return {
     game: [
       {
-        id: 'recovery',
-        name: '鱼虾脱困',
-        path: 'src/config/game.ts',
-        data: recovery,
-        origin: () => 'game',
-      },
-      {
         id: 'tank',
         name: '容量与初始数量',
         path: 'src/config/game.ts',
@@ -154,6 +150,13 @@ function catalog(session: ConfigSession): Record<keyof typeof types, Item[]> {
           session.tuning.settings[field] !== feed[field]
             ? 'sessionDefault'
             : 'game',
+      },
+      {
+        id: 'recovery',
+        name: '鱼虾脱困',
+        path: 'src/config/game.ts',
+        data: recovery,
+        origin: () => 'game',
       },
     ],
     fish: fishSpecies.map(life),

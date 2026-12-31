@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { cherry } from '../src/config/shrimp/index.ts'
 import assert from 'node:assert/strict'
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial } from 'three'
 import { makeHeights } from '../src/editor/terrain.ts'
@@ -48,6 +49,9 @@ test('实景石木攀爬路径从砂面出发，水草随叶面晃动，低草�
     assert(path, kind)
     for (const route of s.climbs) {
       assert.equal(route[0].y, s.ground(route[0].x, route[0].z))
+      if (plant)
+        for (const p of route.slice(1))
+          assert(p.y - s.ground(p.x, p.z) >= cherry.plantPassageCm / 25 - 1e-6)
       for (const p of route) {
         assert(Math.abs(Math.hypot(p.nx, p.ny, p.nz) - 1) < 1e-5)
         assert(!s.blocked(p.x + 0.039 * p.nx, p.y + 0.039 * p.ny, p.z + 0.039 * p.nz, 0.012))

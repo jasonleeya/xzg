@@ -7,4 +7,9 @@ export default {
   group: '淡水观赏虾',
   displayLengthCm: 3.2,
   color: '#fc6c57',
+  preferredZone: '底层',
+  diet: '生物膜与碎屑',
+  coverAffinity: 0.9,
+  startleGain: 44,
+  calmRate: 0.65,
 } satisfies ShrimpDefinition

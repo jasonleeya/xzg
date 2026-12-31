@@ -1,5 +1,12 @@
 import { freezeConfig } from '../freeze.ts'
-import { checkSpecies, overrideFlags, type ConfigSource, type SpeciesFields } from '../speciesFields.ts'
+import {
+  lifeDefaults,
+  checkFraction,
+  checkSpecies,
+  overrideFlags,
+  type ConfigSource,
+  type SpeciesFields,
+} from '../speciesFields.ts'
 import neonData from './neon.ts'
 import cardinalData from './cardinal.ts'
 import guppyData from './guppy.ts'
@@ -16,6 +23,9 @@ import goldfishData from './goldfish.ts'
 import koiData from './koi.ts'
 
 export interface FishSpecies extends SpeciesFields {
+  shrimpThreatRangeCm: number
+  schoolAffinity: number
+  territoriality: number
   small: boolean
   patterns: number[]
   digest: number
@@ -23,7 +33,16 @@ export interface FishSpecies extends SpeciesFields {
 }
 
 // 每分钟饱食度降低的百分点、每轮消化等待秒数和目录色。
-export const fishCommon = { decay: 5, digest: 1, color: '#ffc954' }
+export const fishCommon = {
+  ...lifeDefaults,
+  // 0 表示不会惊动成虾。各鱼种可指定鱼嘴至虾身的警戒距离，与体型、领地性分开。
+  shrimpThreatRangeCm: 0,
+  schoolAffinity: 0.5,
+  territoriality: 0.15,
+  decay: 5,
+  digest: 1,
+  color: '#ffc954',
+}
 // speedMultiplier 乘以个体基础游速，satietyGain 是每粒增量，noticeRange 是发现浮粮的距离。
 const sizeOverrides = {
   small: { speedMultiplier: 1.18, satietyGain: 35, noticeRange: 0.76 },
@@ -60,6 +79,10 @@ export const fishSpecies = entries.map((entry): FishSpecies => {
   const item = { ...fishDefaults[entry.small ? 'small' : 'large'], ...entry }
   const { id, small, patterns, digest, burst } = item
   checkSpecies(item)
+  checkFraction(id, 'schoolAffinity', item.schoolAffinity)
+  checkFraction(id, 'territoriality', item.territoriality)
+  if (!Number.isFinite(item.shrimpThreatRangeCm) || item.shrimpThreatRangeCm < 0)
+    throw Error(id + '.shrimpThreatRangeCm 应为非负数')
   // 旧存档把这三个 ID 合并成锦鲤，保留它们以免新物种读档后变成锦鲤。
   if (['shrimp', 'gold', 'tancho', 'tricolor'].includes(id) || Object.hasOwn(fishOverrides, id))
     throw Error('物种 ID 冲突 ' + id)

@@ -48,6 +48,7 @@ export interface Grazer extends FishWithAttributes {
   reach?: number
   landed?: boolean
   fleeing?: boolean
+  wary?: boolean
   target: Pellet | null
   eatingFor: number
   eatFor: number
@@ -490,7 +491,7 @@ export function createFeeding(tuning = createTuning()) {
     const claimed = new Set(states.map((g) => g.target).filter(Boolean))
     const choices: { g: Grazer; pellet: Pellet; distance: number }[] = []
     for (const g of states) {
-      if (g.target || g.full || g.fleeing || g.digest > 0) continue
+      if (g.target || g.full || g.fleeing || g.wary || g.digest > 0) continue
       const y = g.position.y ?? g.grip?.y
       for (const pellet of pellets) {
         if (

@@ -1,9 +1,22 @@
 import { freezeConfig } from '../freeze.ts'
-import { checkSpecies, overrideFlags, type ConfigSource, type SpeciesFields } from '../speciesFields.ts'
+import {
+  lifeDefaults,
+  checkFraction,
+  checkSpecies,
+  overrideFlags,
+  type ConfigSource,
+  type SpeciesFields,
+} from '../speciesFields.ts'
 import cherryData from './cherry.ts'
 
 // 共用拾食、移动和躲藏参数。时长按秒，距离按缸内单位，速度按缸内单位每秒。
 export const shrimpDefaults = {
+  ...lifeDefaults,
+  // 在遮蔽中更快平静。满惊吓时单次躲藏最多增加 60%。
+  shelterCalmMultiplier: 1.5,
+  fearHideBonus: 0.6,
+  fishThreatScale: 0.7,
+  fearFoodThreshold: 55,
   // 全部水草从脚下砂面起算，低于此高度只提供遮蔽，不吸附虾。单位为厘米。
   plantPassageCm: 2,
   speedMultiplier: 1,
@@ -32,8 +45,16 @@ function resolveShrimp(entry: ShrimpDefinition): ShrimpSpecies {
   if (!Number.isFinite(item.plantPassageCm) || item.plantPassageCm < 0)
     throw Error(item.id + '.plantPassageCm 应为非负数')
   if (Object.hasOwn(shrimpOverrides, item.id)) throw Error('虾种 ID 冲突 ' + item.id)
-  if (!Number.isFinite(item.cruiseChance) || item.cruiseChance < 0 || item.cruiseChance > 1)
-    throw Error(item.id + '.cruiseChance 应为 0 至 1')
+  for (const field of ['cruiseChance', 'fishThreatScale', 'fearHideBonus'] as const)
+    checkFraction(item.id, field, item[field])
+  if (!Number.isFinite(item.shelterCalmMultiplier) || item.shelterCalmMultiplier < 1)
+    throw Error(item.id + '.shelterCalmMultiplier 应不小于 1')
+  if (
+    !Number.isFinite(item.fearFoodThreshold) ||
+    item.fearFoodThreshold <= 0 ||
+    item.fearFoodThreshold > 100
+  )
+    throw Error(item.id + '.fearFoodThreshold 应大于 0 且不超过 100')
   for (const key of [
     'crawlSpeed',
     'dartSpeed',

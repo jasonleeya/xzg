@@ -1,11 +1,19 @@
 import { Group, Matrix4, Quaternion, Vector3, MathUtils } from 'three'
 import { cherry } from '../config/shrimp/index.ts'
+import { fishById } from '../config/fish/index.ts'
+import { mouth } from './fishMouth.ts'
 import { recovery } from '../config/game.ts'
 import { H, time } from '../water/optics.ts'
 import type { HabitatMap } from '../aquascape/habitat.ts'
 import { swayShrimpPoint, type ShrimpPoint, type ShrimpHabitat } from '../aquascape/shrimpHabitat.ts'
 import { releaseFood, type Grazer, type Pellet } from './feeding.ts'
-import { attachFishAttributes, type FishAttributes } from './fishAttributes.ts'
+import {
+  addFear,
+  attachFishAttributes,
+  individualBoldness,
+  stepCondition,
+  type FishAttributes,
+} from './fishAttributes.ts'
 import { limitX, limitZ, openSand, swimClear, swimExit, walkPath, walkable } from './shrimpPaths.ts'
 import type { ShrimpPose } from './shrimpMotion.ts'
 import type { Swimmer } from './swimming.ts'
@@ -53,7 +61,7 @@ export class Shrimp extends Group implements Grazer {
   }
   animatePose?: (pose: ShrimpPose) => void
   declare satiety: number
-  declare attributes: Partial<FishAttributes>
+  declare attributes: FishAttributes
   target: Pellet | null = null
   eatingFor = 0
   eatFor = 0
@@ -75,6 +83,7 @@ export class Shrimp extends Group implements Grazer {
   private until = 0
   private safeFor = 0
   private checkFish = 0
+  private readonly noticedFish = new WeakSet<Swimmer>()
   private speed = 0
   private crawlFactor: number
   private get crawl() {
@@ -120,11 +129,19 @@ export class Shrimp extends Group implements Grazer {
     this.pose.clock = 11 * this.random()
     this.pose.stride = PI * 2 * this.random()
     this.position.set(1.41 * sin(ordinal * 2.4), 0, 0.43 + 0.15 * cos(ordinal * 3.1))
-    attachFishAttributes(this)
+    attachFishAttributes(this, { boldness: individualBoldness(cfg.id, ordinal) })
   }
   private random() {
     this.rng = (Math.imul(this.rng, 1664525) + 1013904223) >>> 0
     return this.rng / 4294967296
+  }
+  // 状态和行为分开。卷腹结束后仍会保持警觉，安全时才重新离开遮蔽追食。
+  get wary() {
+    return (
+      this.attributes.fear >= this.cfg.fearFoodThreshold &&
+      !!this.h?.shelters.length &&
+      (this.pendingHide || !!this.shelter || this.mode === 'hide')
+    )
   }
   get activity() {
     switch (this.mode) {
@@ -214,7 +231,11 @@ export class Shrimp extends Group implements Grazer {
   private choose(others: Shrimp[]) {
     const h = this.h,
       p = this.position
-    const hide = this.pendingHide && h.shelters.length > 0
+    // 保留平静时原有的活动、藏身轮换。受惊后额外争取一次就近藏身的机会。
+    const risk = this.attributes.fear / 100
+    const hide =
+      h.shelters.length > 0 &&
+      (this.pendingHide || (risk > 0 && this.random() < risk * this.cfg.coverAffinity))
     this.pendingHide = false
     this.shelter = undefined
     this.climb = undefined
@@ -312,7 +333,9 @@ export class Shrimp extends Group implements Grazer {
     this.speed = 0
     if (this.shelter) {
       const [lo, hi] = this.cfg.shelterSeconds
-      this.enter('hide', lo + (hi - lo) * this.random())
+      // 只在入藏时结算一次，不逐帧重置计时器。
+      const base = lo + (hi - lo) * this.random()
+      this.enter('hide', base * (1 + (this.attributes.fear / 100) * this.cfg.fearHideBonus))
     } else if (this.climb) {
       this.segment = 0
       this.progress = 0
@@ -322,7 +345,11 @@ export class Shrimp extends Group implements Grazer {
   private ascend(dt: number) {
     const path = this.climb!
     if (this.mode === 'climb') {
-      let travel = this.crawl * dt * 1.25
+      const from = path[this.segment]
+      const inPassage =
+        from.kind === 'plant' &&
+        this.position.y - this.h.ground(this.position.x, this.position.z) < this.cfg.plantPassageCm / 25
+      let travel = (inPassage ? this.swimSpeed * 0.55 : this.crawl * 1.25) * dt
       while (this.segment < path.length - 1) {
         const v = path[this.segment],
           w = path[this.segment + 1]
@@ -340,6 +367,7 @@ export class Shrimp extends Group implements Grazer {
             this.pendingHide = true
             this.retries = 0
             this.climb = undefined
+            this.landed = true
             this.enter('rest', 0.6)
             this.onSand(dt)
             return
@@ -679,7 +707,8 @@ export class Shrimp extends Group implements Grazer {
     this.forwardX = cos(this.heading)
     this.forwardZ = sin(this.heading)
   }
-  startle(x: number, z: number) {
+  startle(x: number, z: number, intensity = 1) {
+    addFear(this, this.cfg, intensity)
     if (this.fleeing) return
     releaseFood(this)
     this.climb = this.shelter = undefined
@@ -715,29 +744,44 @@ export class Shrimp extends Group implements Grazer {
       this.enter('land')
     }
   }
+  // 只对已经进入警戒范围的鱼检查视线，沿途的砂坡、岩壁和沉木可遮挡鱼嘴。
+  private visibleFrom(body: Vector3, lips: Vector3, distance: number) {
+    const steps = Math.ceil(distance / 0.012)
+    for (let i = 1; i < steps; i++) {
+      b.lerpVectors(body, lips, i / steps)
+      if (b.y <= this.h.ground(b.x, b.z) || this.h.blocked(b.x, b.y, b.z)) return false
+    }
+    return true
+  }
   private alarm(group: Swimmer[], dt: number) {
     this.safeFor -= dt
     this.checkFish -= dt
-    if (this.safeFor > 0 || this.checkFish > 0 || this.mode === 'hide') return
+    if (this.checkFish > 0 || !group.length || this.cfg.fishThreatScale === 0) return
     this.checkFish = 0.12
+    const body = a.set(0, 0.036, 0).applyQuaternion(this.quaternion).add(this.position)
+    let closest: Swimmer | undefined
+    let nearest = Infinity
     for (const f of group) {
-      if (f.small || f.speed < f.cruise * 0.82) continue
-      const x = this.position.x - f.x,
-        z = this.position.z - f.z
-      const approach = x * cos(f.yaw) + z * sin(f.yaw)
-      if (approach < 0.13 * f.size) continue
-      const nose = 0.44 * f.size
-      if (
-        hypot(
-          x - nose * cos(f.yaw),
-          this.position.y + 0.036 - f.y - nose * sin(f.pitch),
-          z - nose * sin(f.yaw),
-        ) < 0.125
-      ) {
-        this.startle(f.x, f.z)
-        break
+      const cm = (f.profile ?? fishById[f.id])?.shrimpThreatRangeCm
+      if (!cm) continue
+      const range = cm / 25
+      const lips = mouth(f)
+      const d = body.distanceTo(lips)
+      // 同一条鱼在附近停留或沿边缘摆动只惊动一次。离开一段距离后才重新警戒。
+      if (d > range * 1.25) this.noticedFish.delete(f)
+      if (d > range || this.noticedFish.has(f) || this.mode === 'hide') continue
+      if (f.speed <= 0.01 || f.backFor > 0 || f.holdStation) continue
+      const along =
+        ((body.x - f.x) * cos(f.yaw) + (body.z - f.z) * sin(f.yaw)) * cos(f.pitch) +
+        (body.y - f.y) * sin(f.pitch)
+      if (along < 0.4 * f.size || !this.visibleFrom(body, lips, d)) continue
+      this.noticedFish.add(f)
+      if (d < nearest) {
+        closest = f
+        nearest = d
       }
     }
+    if (closest && this.safeFor <= 0) this.startle(closest.x, closest.z, this.cfg.fishThreatScale)
   }
   step(dt: number, others: Shrimp[], fish: Swimmer[]) {
     if (dt <= 0) return
@@ -746,6 +790,13 @@ export class Shrimp extends Group implements Grazer {
     this.before.copy(p)
     this.age += dt
     pose.clock += dt
+    const recoveryRate = this.cfg.calmRate * (this.mode === 'hide' ? this.cfg.shelterCalmMultiplier : 1)
+    stepCondition(
+      this,
+      dt,
+      recoveryRate,
+      this.fleeing ? 6 : !this.landed ? 1.4 : this.mode === 'climb' ? 1.1 : 0.4,
+    )
     this.alarm(fish, dt)
     const pellet = this.target
     const held = pellet?.heldBy === this

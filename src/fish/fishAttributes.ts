@@ -1,14 +1,20 @@
-// Runtime attributes that belong to one fish. Layout files intentionally do not
-// contain these values because a fish's physiological state is reset on load.
+import type { LifeTraits } from '../config/speciesFields.ts'
 
-// 单条鱼的运行时属性。属性名可扩展，未来新增个体状态（体质、花色偏好等）
-// 时直接往包里放字段即可，存档不需要迁移。
+// 鱼和虾各自持有一份，暂停时停止更新，不随造景存档。
 export interface FishAttributes {
   satiety: number
+  fear: number
+  boldness: number
+  stamina: number
   [name: string]: number
 }
 
-export const DEFAULT_FISH_ATTRIBUTES: Readonly<FishAttributes> = Object.freeze({ satiety: 0 })
+export const DEFAULT_FISH_ATTRIBUTES: Readonly<FishAttributes> = Object.freeze({
+  satiety: 0,
+  fear: 0,
+  boldness: 50,
+  stamina: 100,
+})
 
 // 能挂属性包的最小形状。游动状态、鱼对象和测试里的普通对象都满足它。
 export interface FishWithAttributes {
@@ -65,4 +71,39 @@ export function readFishAttribute(fish: FishWithAttributes, name: string, fallba
 export function writeFishAttribute(fish: FishWithAttributes, name: string, value: number) {
   fishAttributes(fish)[name] = value
   return value
+}
+
+const points = (n: number) => Math.max(0, Math.min(100, n))
+// 造景存档只保存品种和数量。按品种与序号还原性格，独立取样，不消耗运动随机数。
+export function individualBoldness(species: string, slot: number) {
+  let seed = 0
+  for (const ch of species) seed = Math.imul(31, seed) + ch.charCodeAt(0)
+  seed = (seed + Math.imul(2654435761, slot + 1)) >>> 0
+  seed ^= seed >>> 16
+  const next = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
+  next()
+  // 两次取样取平均，温和的个体多，两端的极端性格少。
+  return Math.round((next() + next()) * 50)
+}
+
+export function addFear(
+  animal: FishWithAttributes,
+  traits: Pick<LifeTraits, 'startleGain' | 'boldnessEffect'>,
+  intensity = 1,
+) {
+  const state = fishAttributes(animal)
+  const sensitivity = 1 + (1 - points(state.boldness ?? 50) / 50) * traits.boldnessEffect
+  state.fear = points((state.fear ?? 0) + traits.startleGain * intensity * sensitivity)
+}
+
+// 普通活动可以恢复体力，冲刺和急逃会消耗。只记录体力，不限制脱困速度。
+export function stepCondition(
+  animal: FishWithAttributes,
+  dt: number,
+  calmRate: number,
+  exertion: number,
+) {
+  const state = fishAttributes(animal)
+  state.fear = points((state.fear ?? 0) - dt * calmRate)
+  state.stamina = points((state.stamina ?? 100) + dt * (3 - 3 * exertion))
 }

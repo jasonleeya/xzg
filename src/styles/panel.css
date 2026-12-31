@@ -189,11 +189,15 @@
   text-align: right;
   padding: 0 5px;
 }
+#debugPanel #debugBoldnessRange,
+#debugPanel #debugFearRange,
 #debugPanel #debugSatietyRange {
   flex: 1;
   min-width: 0;
   margin: 0 4px;
 }
+#debugPanel #debugBoldness,
+#debugPanel #debugFear,
 #debugPanel #debugSatiety {
   width: 58px;
 }

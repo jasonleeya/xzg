@@ -1,6 +1,11 @@
 import type { FishDefinition } from './index.ts'
 export default {
   id: 'koi',
+  schoolAffinity: 0.68,
+  territoriality: 0.08,
+  coverAffinity: 0.2,
+  startleGain: 20,
+  preferredZone: '全水层',
   name: '锦鲤',
   scientificName: 'Cyprinus carpio',
   group: '大型池塘鱼',

@@ -7,6 +7,16 @@ export const liveFields: Record<
   [label: string, unit: string, min: number, max: number, integer?: boolean]
 > = {
   speedMultiplier: ['速度倍率', '倍', 0.1, 4],
+  startleGain: ['敲击基础惊吓', '点', 0, 100],
+  boldnessEffect: ['胆量影响幅度', '0–1', 0, 1],
+  calmRate: ['平静恢复速度', '点/秒', 0.01, 20],
+  cruiseChance: ['巡游概率', '0–1', 0, 1],
+  cruiseSpeed: ['巡游速度', '单位/秒', 0.01, 0.5],
+  shelterCalmMultiplier: ['藏身恢复倍率', '倍', 1, 5],
+  fearHideBonus: ['满惊吓躲藏增幅', '0–1', 0, 1],
+  shrimpThreatRangeCm: ['对虾威胁距离', '厘米，0 关闭', 0, 25],
+  fishThreatScale: ['威胁鱼惊吓系数', '0–1', 0, 1],
+  fearFoodThreshold: ['暂缓离开藏处追食', '点', 1, 100],
   noticeRange: ['察觉距离', '缸内单位', 0.01, 4],
   satietyGain: ['每粒饱食度', '%', 0, 100],
   decay: ['饱食度消耗', '%/分钟', 0, 100],

@@ -149,6 +149,9 @@ export function createInspect({
         rows: [
           ['体长', (f.size * 25).toFixed(1) + ' cm'],
           ['饱食度', Math.round(f.satiety) + '%'],
+          ['体力', Math.round(f.attributes?.stamina ?? 100) + '%'],
+          ['惊吓值', Math.round(f.attributes?.fear ?? 0) + ' / 100'],
+          ['胆量', (f.attributes?.boldness ?? 50) + ' / 100'],
           ['状态', statusOf(f)],
           ['已吃', f.bites + ' 粒'],
         ],
@@ -161,6 +164,9 @@ export function createInspect({
       rows: [
         ['体长', (s.scale.x * 25).toFixed(1) + ' cm'],
         ['饱食度', Math.round(s.satiety) + '%'],
+        ['体力', Math.round(s.attributes.stamina) + '%'],
+        ['惊吓值', Math.round(s.attributes.fear) + ' / 100'],
+        ['胆量', s.attributes.boldness + ' / 100'],
         ['状态', shrimpStatus(s)],
         ['已吃', (s.bites ?? 0) + ' 粒'],
       ],

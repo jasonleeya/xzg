@@ -7,7 +7,7 @@ import { faceRotation, lips, mouth } from './fishMouth.ts'
 import { species, MAX_LIFE } from '../editor/state.ts'
 import { createSwimmer, settle, stepSchool } from './swimming.ts'
 import type { Swimmer } from './swimming.ts'
-import { attachFishAttributes } from './fishAttributes.ts'
+import { addFear, attachFishAttributes } from './fishAttributes.ts'
 import { swallowedPosition } from './fishRig.ts'
 import { createBoundFish } from './modelRuntime.ts'
 import type { BoundFish, FishTemplate } from './modelRuntime.ts'
@@ -235,6 +235,7 @@ export function makeFish(
       size,
       pace,
       profile,
+      ordinal,
       seed,
       small,
     })
@@ -412,6 +413,7 @@ export function makeFish(
       fish.level = fish.y
       // 惊慌期内鱼群聚拢对齐暂停（swimming.panicFor），各自保持逃跑航向。
       fish.panicFor = 1.3 + Math.random() * 0.6
+      addFear(fish, fish.profile)
       fish.nextChoice = (fish.panicFor ?? 0) + 0.05
       // 2.4–3.2 倍巡航的全速逃窜，越靠近敲击点冲得越猛。
       fish.dash = 2.4 + 0.8 * (1 - distance / radius)

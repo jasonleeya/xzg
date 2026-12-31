@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { cherry } from '../src/config/shrimp/index.ts'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { Group, MeshBasicMaterial } from 'three'
@@ -28,6 +29,9 @@ test('六款模型各生长阶段可存取。矮草可穿可藏，高株中脉�
         garden.update(state)
         const { shrimp, plants, floor } = garden.habitat(state.heights)
         assert(shrimp.shelters.some((p) => p.kind === 'plant'))
+        for (const route of shrimp.climbs)
+          for (const p of route.slice(1))
+            assert(p.y - shrimp.ground(p.x, p.z) >= cherry.plantPassageCm / 25 - 1e-6, style.name)
         assert(!shrimp.blocked(0, shrimp.ground(0, 0) + 0.035, 0, 0.035))
         assert(plants(0, 0) > floor(0, 0))
         if (style.model === 'Hairgrass') assert.equal(shrimp.climbs.length, 0)

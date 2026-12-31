@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { checkSpecies } from '../src/config/speciesFields.ts'
 import {
   aquarium,
   feed,
@@ -20,6 +21,29 @@ import { createSwimmer, stepSchool } from '../src/fish/swimming.ts'
 import { Shrimp } from '../src/fish/shrimpBehavior.ts'
 
 const tank = { floor: () => 0.15, plants: () => 0 }
+test('生物共用属性与种类偏好分别继承，临时惊吓参数只影响本缸所选品种', () => {
+  const first = createTuning(),
+    second = createTuning(),
+    session = createConfigSession(first)
+  assert.equal(fishSource('neon', 'calmRate'), 'common')
+  assert.equal(shrimpSource('shrimp', 'calmRate'), 'species')
+  assert(fishById.neon.schoolAffinity > fishById.betta.schoolAffinity)
+  assert(fishById.betta.territoriality > fishById.neon.territoriality)
+  assert.equal(cherry.preferredZone, '底层')
+  assert.throws(() => checkSpecies({ ...cherry, calmRate: 0 }), /calmRate/)
+  assert.throws(() => checkSpecies({ ...cherry, coverAffinity: 2 }), /coverAffinity/)
+  const s = new Shrimp(0, first.shrimp)
+  session.set('shrimp', 'startleGain', 77)
+  session.set('shrimp', 'boldnessEffect', 0)
+  s.startle(0, 0)
+  assert.equal(s.attributes.fear, 77)
+  assert.equal(second.shrimp.startleGain, cherry.startleGain)
+  assert.throws(() => session.set('shrimp', 'cruiseChance', 1.1))
+  assert.throws(() => session.set('neon', 'shrimpThreatRangeCm', -0.1))
+  assert.throws(() => session.set('neon', 'boldnessEffect', 1.1))
+  session.reset('shrimp')
+  assert.equal(first.shrimp.startleGain, cherry.startleGain)
+})
 function swimmer(profile) {
   return createSwimmer({
     profile,
