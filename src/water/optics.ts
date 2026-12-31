@@ -10,9 +10,73 @@ export const water = { value: 1 },
   ripples = { value: Array.from({ length: RIPPLE_CAPACITY }, () => new THREE.Vector4(0, 0, -20, 0)) }
 let slot = 0
 // 统一的局部扰动入口。鱼背接近水面或玩家触水时发出事件，后续出水口也能使用。
+// spawn 记录发射时刻；着色器需要的年龄由 stepRipples 每帧回写进 vec4 的
+// 第三分量——绝对时间不上 GPU，长跑（壁纸场景）不损失精度。
+const spawns = new Float64Array(RIPPLE_CAPACITY).fill(-1)
 export function disturb(x, z, energy, at = time.value) {
+  spawns[slot] = at
   ripples.value[slot].set(x, z, at, energy)
   slot = (slot + 1) % ripples.value.length
+}
+export function stepRipples(now = time.value) {
+  for (let i = 0; i < ripples.value.length; i++) ripples.value[i].z = spawns[i] < 0 ? -1 : now - spawns[i]
+}
+
+// 所有着色器的时间项都是三角函数的加性项：按各自频率在 CPU 侧卷绕成
+// 0..2π 的相位再上传，float32 精度与运行时长无关。直接上传原始 time 会在
+// 约一天半后出现波动抖动（float32 在 2^17 秒的粒度已超过帧长）。
+const TAU = Math.PI * 2
+const wrap = (t: number, k: number) => (((t * k) % TAU) + TAU) % TAU
+export const phases = {
+  // waveCode 环境波
+  t18: { value: 0 },
+  t19: { value: 0 },
+  t07: { value: 0 },
+  t21: { value: 0 },
+  t29: { value: 0 },
+  // 材质顶点：水草摆动
+  t175: { value: 0 },
+  t092: { value: 0 },
+  t14: { value: 0 },
+  // 材质片元：焦散 lightLines 的三处时间项（t*.81、−t、q 内层的 +t）
+  t068: { value: 0 },
+  t084: { value: 0 },
+  tn084: { value: 0 },
+  tn054: { value: 0 },
+  t067: { value: 0 },
+  tn067: { value: 0 },
+  // 光柱
+  t013: { value: 0 },
+  // 粒子上升：按 8192 秒周期卷绕（速度吸附到 k/512 格点，wrap 处无缝）
+  tP: { value: 0 },
+  // 粒子摆动
+  t093: { value: 0 },
+  t127: { value: 0 },
+  t054: { value: 0 },
+}
+export function wrapPhases(t: number) {
+  for (const [key, k] of [
+    ['t18', 1.8],
+    ['t19', 1.9],
+    ['t07', 0.7],
+    ['t21', 2.1],
+    ['t29', 2.9],
+    ['t175', 1.75],
+    ['t092', 0.92],
+    ['t14', 1.4],
+    ['t068', 0.6804],
+    ['t084', 0.84],
+    ['tn084', -0.84],
+    ['tn054', -0.5427],
+    ['t067', 0.67],
+    ['tn067', -0.67],
+    ['t013', 0.13],
+    ['t093', 0.93],
+    ['t127', 1.27],
+    ['t054', 0.54],
+  ] as const)
+    phases[key].value = wrap(t, k)
+  phases.tP.value = t % 8192
 }
 export function surfaceWake(f, now, emit = disturb) {
   const back = f.y + 0.21 * f.size
@@ -37,7 +101,8 @@ export function surfaceWake(f, now, emit = disturb) {
 export const tint = { value: 0 }
 // 排水是独立的显示模式，不改变玩家保存的光学开关、染色和波幅。
 export const dry = { value: false }
-export const uniforms = { water, time, optics, ripples, tint, dry }
+// time 保留给 JS 侧模拟使用；着色器一律消费卷绕后的 phases。
+export const uniforms = { water, optics, ripples, tint, dry, ...phases }
 // The zero setting represents clear fresh water. Tint increases the
 // wavelength dependence of attenuation and the contribution of scattered light.
 export const medium = `
@@ -64,19 +129,19 @@ vec3 roomLight(vec3 origin,vec3 direction,float lod){
 }
 `
 export const waveCode = `
-uniform float time,water,optics;
+uniform float water,optics;
+uniform float t18,t19,t07,t21,t29;
 uniform vec4 ripples[16];
 float ring(vec2 p, vec2 center, float t,float energy){
  float r=length(p-center), s=r-.47*t;
  return energy*sin(56.*s)*exp(-42.*s*s-1.08*t)*smoothstep(0.,.06,t);
 }
 float wave(vec2 p){
- float t=time;
- float y=.0024*sin(p.x*8.+p.y*6.-t*1.8)+.0026*sin(p.y*13.-p.x*4.+t*1.9)
- +.0015*sin(17.*p.x+4.*sin(p.y*3.+t*.7)+t*2.1)+.0008*sin(dot(p,vec2(14.,23.))-t*2.9);
+ float y=.0024*sin(p.x*8.+p.y*6.-t18)+.0026*sin(p.y*13.-p.x*4.+t19)
+ +.0015*sin(17.*p.x+4.*sin(p.y*3.+t07)+t21)+.0008*sin(dot(p,vec2(14.,23.))-t29);
  for(int i=0;i<16;i++){
    vec4 hit=ripples[i];
-   float age=t-hit.z;
+   float age=hit.z;
    if(age>=0. && age<3.8)y+=ring(p,hit.xy,age,hit.w);
  }
  return y*water;
@@ -128,6 +193,7 @@ uniform vec3 face;
 uniform mat4 projectionMatrix;
 uniform vec2 resolution;
 uniform sampler2D image,depthMap;
+uniform float t013;
 float fresnel(float u,float eta){
  float c=sqrt(max(0.,1.-eta*eta*(1.-u*u)));
  vec2 f=vec2(eta*u-c,u-eta*c)/max(vec2(.0001),vec2(eta*u+c,u+eta*c));
@@ -191,7 +257,7 @@ void main(){
  vec3 displaced=cameraPosition+dist*(ray-incident);
  vec3 rear=roomLight(displaced,outgoing,1.50+.7*tint);
  rear=throughWater(rear,dist,level);
- float shafts=(exitPoint.x+.38*exitPoint.z)*25.+3.*cos(exitPoint.x*9.+time*.13)+level*12.;
+ float shafts=(exitPoint.x+.38*exitPoint.z)*25.+3.*cos(exitPoint.x*9.+t013)+level*12.;
  rear+=vec3(.018,.020,.016)*pow(max(sin(shafts),0.),3.)*level*abs(exitN.z);
  if(tir>0.){
     vec3 bounce=reflect(ray,interfaceN);

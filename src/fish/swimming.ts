@@ -404,7 +404,7 @@ function probe(
   speed: number,
   pitch: number,
 ): { cost: number; lift: number } {
-  const radius = fish.size * 0.32 + 0.024
+  const radius = fish.size * 0.27 + 0.02
   const nose = fish.size * 0.52
   const reach = 0.14 + speed * 1.28
   let wall = 0,
@@ -420,7 +420,8 @@ function probe(
     const weight = 1 - 0.8 * u
     wall = max(wall, clamp((0.15 - margin) / 0.18, 0, 1) * weight)
     const y = fish.y + sin(pitch) * dist
-    const floor = habitat.floor(x, z)
+    // 采样点自身高度参与查询：拱桥、石檐下方的采样点不再命中头顶的木面。
+    const floor = habitat.floor(x, z, y)
     const deficit = floor + radius + 0.1 - y
     if (deficit > 0) {
       // 能以缓坡越过时优先抬头，避免一有高度变化就向两边闪躲。
@@ -555,6 +556,7 @@ function steer(fish: Swimmer, habitat: HabitatMap, food: Pellet | null) {
 }
 
 // 沿鱼身取五个采样点，估计这一方向的最低安全高度。
+// 采样高度用鱼身当前高度参与分层查询，拱洞下方不再被头顶木面挡住。
 function clearance(
   fish: Swimmer,
   x: number,
@@ -567,9 +569,10 @@ function clearance(
     dz = sin(yaw) * fish.size
   let level = 0
   for (const u of [-0.49, -0.24, 0, 0.24, 0.47]) {
-    level = max(level, habitat.floor(x + u * dx, z + u * dz))
+    level = max(level, habitat.floor(x + u * dx, z + u * dz, fish.y))
   }
-  return level + max(0.31 * fish.size + 0.026, 0.004 - lipHeight)
+  // 鱼心到腹面的净空略高于半身高即可：0.24×体型 + 2 厘米。
+  return level + max(0.24 * fish.size + 0.02, 0.004 - lipHeight)
 }
 // 在新鱼入缸、重新注水或导入布局后检查起点。若原处新增很高的石头，
 // 在附近找可容纳鱼身的位置。原有鱼只在受到新地形影响时重新选点。
@@ -631,8 +634,8 @@ function findExit(fish: Swimmer, habitat: HabitatMap) {
         x = fish.x + dx * d,
         z = fish.z + dz * d
       if (
-        abs(x) > HALF_WIDTH - fish.size * (0.19 + 0.41 * abs(dx)) ||
-        abs(z) > HALF_DEPTH - fish.size * (0.19 + 0.41 * abs(dz))
+        abs(x) > HALF_WIDTH - fish.size * (0.17 + 0.38 * abs(dx)) ||
+        abs(z) > HALF_DEPTH - fish.size * (0.17 + 0.38 * abs(dz))
       )
         break
       const floor = clearance(fish, x, z, yaw, habitat)
@@ -761,8 +764,8 @@ function advance(fish: Swimmer, dt: number, habitat: HabitatMap) {
     // 前突仍经过下面的硬景净空检查，不会穿过石头。
     step += dt * 0.52 * clamp(fish.peck, 0, 1)
   }
-  const xBound = HALF_WIDTH - fish.size * (0.19 + 0.41 * abs(dx))
-  const zBound = HALF_DEPTH - fish.size * (0.19 + 0.41 * abs(dz))
+  const xBound = HALF_WIDTH - fish.size * (0.17 + 0.38 * abs(dx))
+  const zBound = HALF_DEPTH - fish.size * (0.17 + 0.38 * abs(dz))
   const previousX = fish.x,
     previousZ = fish.z
   const x = clamp(fish.x + dx * step, -xBound, xBound)

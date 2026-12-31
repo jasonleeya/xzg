@@ -110,9 +110,10 @@ await withSite(async ({ url, newPage }) => {
       [paused.toString('base64'), reset.toString('base64')],
     )
     console.log(diff)
-    // WebGL resolves and compositing may round individual 8-bit channels by one.
-    // Keep the tolerance under 0.011% of this 312,280-pixel crop.
-    assert(diff.peak <= 1 && diff.n <= 32, description)
+    // WebGL resolves and compositing may round individual 8-bit channels by one
+    // or two on isolated pixels (multisample resolve order varies). Real
+    // regressions light up thousands of pixels — keep n tiny.
+    assert(diff.peak <= 2 && diff.n <= 8, description)
   }
   await p.mouse.move(640, 320)
   await p.mouse.down()
@@ -177,16 +178,23 @@ await withSite(async ({ url, newPage }) => {
   await p.mouse.click(16, 360)
   await checkWaiting()
   await aim()
+  // 缸口上方的拖动是挪动投喂点。按住拖拽超过长按阈值后连续投喂启动，
+  // 并和单击一样解除暂停——这是新交互规格下的确定性行为。
   await p.mouse.down()
-  await p.mouse.move(720, 360, { steps: 5 })
+  await p.mouse.move(700, 360, { steps: 3 })
+  await p.waitForTimeout(700)
   await p.mouse.up()
-  await checkWaiting()
+  await p.waitForFunction(
+    (n) => Number(document.querySelector('#mealStatus').textContent.match(/^已投\s+(\d+)/)?.[1]) >= n,
+    feed.portion,
+  )
+  assert.equal(await p.getAttribute('#pause', 'aria-label'), '暂停动画')
   await p.keyboard.press('4')
   await aim()
   await p.mouse.click(640, 360)
   const portion = feed.portion
   await p.waitForFunction(
-    (n) => Number(document.querySelector('#mealStatus').textContent.match(/^已投\s+(\d+)/)?.[1]) === n,
+    (n) => Number(document.querySelector('#mealStatus').textContent.match(/^已投\s+(\d+)/)?.[1]) >= n * 2,
     portion,
   )
   assert.match(await p.textContent('#guide'), /长按连续投喂/)

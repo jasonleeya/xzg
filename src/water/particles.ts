@@ -11,9 +11,12 @@ export function makeParticles(scene, shared) {
     const x = bubble ? (second ? 0.785 : -1.31) + rnd(-0.055, 0.055) : rnd(-1.753, 1.753)
     const z = bubble ? (second ? -0.318 : 0.18) + rnd(-0.065, 0.065) : rnd(-0.72, 0.72)
     positions.push(x, rnd(0, 1), z)
+    const rise = bubble ? rnd(0.11, 0.22) : rnd(0.004, 0.019)
     params.push(
       bubble ? rnd(0.004, 0.021) : rnd(0.0018, 0.006),
-      bubble ? rnd(0.11, 0.22) : rnd(0.004, 0.019),
+      // 上升速度吸附到 k/512 格点：tP 按 8192 秒周期卷绕后，周期切换处
+      // 每颗粒的位移恰为整数圈，fract 相位无缝衔接。
+      Math.round(rise * 512) / 512,
       rnd(0, 27),
     )
   }
@@ -28,15 +31,15 @@ export function makeParticles(scene, shared) {
       bend +
       `
   attribute vec3 param;
-  uniform float time,height;
+  uniform float tP,t093,t127,t054,height;
   varying float bubble,alpha;
   void main(){
     vec3 p=position;
     bubble=step(.075,param.y);
-    float a=fract(p.y+time*param.y);
+    float a=fract(p.y+tP*param.y);
     p.y=.225+a*1.47;
-    p.x+=.037*sin(p.y*7.+time*.93+param.z)+.045*sin(time*1.27+param.z*.34)*a;
-    p.z+=.036*sin(a*6.+time*.54+param.z);
+    p.x+=.037*sin(p.y*7.+t093+param.z)+.045*sin(t127+param.z*.34)*a;
+    p.z+=.036*sin(a*6.+t054+param.z);
     alpha=smoothstep(.0,.09,a)*(1.-smoothstep(.948,1.,a));
     gl_Position=projectionMatrix*viewMatrix*vec4(apparent(p),1.);
     gl_PointSize=max(1.,height*.56*projectionMatrix[1][1]*param.x/gl_Position.w);

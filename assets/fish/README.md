@@ -95,3 +95,9 @@ assets/fish/
 ## 现有霓虹灯鱼的特例
 
 `assets/fish/neon.glb` 是规范前的手工校准模型：骨架原点即嘴尖、八节链（`Head` + `Spine_1..7`）+ `MouthOpen`。它在新管线下走层②驱动，行为与旧版一致；游戏保留了两处针对它的兼容——骨架原点不重新居中，以及一处贴图补光（其贴图色偏暗）。自制模型不需要也不应依赖这两处。源模型在 git 历史 `17b807f` 之前为 8K 贴图版本。
+
+## 体积压缩（发布管线）
+
+入库的 GLB 都经过 `scripts/compress_models.mjs` 压缩：量化顶点 + meshopt 编码 + 贴图转 WebP（质量 92）。量化视觉无损，骨骼命名、形态键、`Mouth` 标记全部保留；加载端用 three 自带的 `MeshoptDecoder`（`src/gltfLoader.ts`），无额外请求。修改或新导出模型后**重新运行该脚本**，`tests/modelAssets.test.mjs` 会在构建前检查压缩声明与结构完整性。
+
+`assets/plants.glb` 例外：不参与量化。虾的攀爬路径沿精确顶点链提取（`shrimpHabitat`），量化漂移会让短株丢失路线。换模型时若没有涉及攀爬路径的改动，可以自行把它加入脚本并跑一遍虾行为测试验证。

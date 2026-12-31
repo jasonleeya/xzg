@@ -6,7 +6,6 @@ import type { RefractionUniforms } from '../fish/modelRuntime.ts'
 // 都引用同一批对象，只额外带自己的 phase/turn（摆尾相位与弯身量）。
 export interface SharedUniforms extends RefractionUniforms {
   water: { value: number }
-  time: { value: number }
   optics: { value: number }
   ripples: { value: THREE.Vector4[] }
   tint: { value: number }
@@ -41,7 +40,8 @@ const vert =
   bend +
   projection +
   `
-uniform float time,phase,turn;
+uniform float phase,turn;
+uniform float t175,t092,t14;
 attribute vec3 tint;
 attribute vec2 info;
 varying vec2 vUv,attr;
@@ -49,11 +49,10 @@ varying vec3 p,n,col;
 void main(){
  vec3 pos=position;
  vec3 norm=normal;
- float t=time;
  if(info.x>2.5&&info.x<3.5){
    float amount=info.y;
-   pos.x+=amount*(.054*sin(1.75*t+pos.x*3.+pos.z*5.+pos.y*1.32)+.032*sin(.92*t+4.*pos.z)+.06);
-   pos.z+=amount*(.035*cos(1.4*t+pos.y+5.*pos.x));
+   pos.x+=amount*(.054*sin(t175+pos.x*3.+pos.z*5.+pos.y*1.32)+.032*sin(t092+4.*pos.z)+.06);
+   pos.z+=amount*(.035*cos(t14+pos.y+5.*pos.x));
  }else if(info.x>3.5&&info.x<6.5){
    float a=clamp(.39-pos.x,0.,1.);
    float u=phase+pos.x*6.;
@@ -79,7 +78,8 @@ const frag =
   projection +
   medium +
   `
-uniform float time,water;
+uniform float water;
+uniform float t068,tn084,t084,tn054,t067,tn067;
 uniform bool dry,contours;
 uniform sampler2D shadowTex,sand,stone,norm,bedMap;
 uniform sampler2D slate,slateDetail,driftwood,woodDetail,leaves;
@@ -131,10 +131,10 @@ vec3 substrate(vec2 q,float kind,vec3 base){
  if(lava)grainSlope+=vec2(grit-.5,grain.r-.5)*.69;
  return color*shade*(.72+.41*seed+.14*grit)*(.78+.31*grain.g);
 }
-float lightLines(vec2 p,float t){
+float lightLines(vec2 p,float t81,float ta,float tb){
  p*=12.;
- vec2 s=p+1.2*sin(p.yx*1.23+t*.81)+.52*sin(p*2.3-t);
- vec2 q=sin(s+sin(s.yx*.54+t));
+ vec2 s=p+1.2*sin(p.yx*1.23+t81)+.52*sin(p*2.3-ta);
+ vec2 q=sin(s+sin(s.yx*.54+tb));
  float g=abs(q.x+q.y*.82);
  return smoothstep(.88,1.,1.-g*.42);
 }
@@ -315,7 +315,7 @@ void main(){
    gl_FragColor=vec4(c,1.);
    return;
  }
- float caustic=lightLines(lightUV(p)*vec2(4.95,2.55),time*.84)*.65+lightLines(p.xz*1.07+p.y*.2,-time*.67)*.35;
+ float caustic=lightLines(lightUV(p)*vec2(4.95,2.55),t068,tn084,t084)*.65+lightLines(p.xz*1.07+p.y*.2,tn054,tn067,tn067)*.35;
  c*=1.+water*caustic*(id>3.5?.095:.21)*sha;
  // Apply the same water attenuation to opaque objects and the background.
  vec3 dir=normalize(cameraPosition-p);

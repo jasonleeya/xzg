@@ -393,7 +393,9 @@ export function makeFish(
         fish.external.update(fish, dt)
       } else {
         const material = (mesh as THREE.Mesh).material as THREE.ShaderMaterial
-        material.uniforms.phase.value = fish.phase
+        // phase 无限累加，卷绕到 0..2π 后再上传：float32 在运行约一个月后
+        // 会失去帧级精度，摆尾会从连续变成抽动。
+        material.uniforms.phase.value = fish.phase % (Math.PI * 2)
         material.uniforms.turn.value = fish.turn
       }
       if (dt > 0) surfaceWake(fish, time.value)

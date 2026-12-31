@@ -5,7 +5,7 @@ import { buildHabitat } from '../src/aquascape/habitat.ts'
 import { makeHeights } from '../src/editor/terrain.ts'
 import { makeGarden } from '../src/aquascape/garden.ts'
 import { initialLayout } from '../src/editor/state.ts'
-import { Group, MeshBasicMaterial } from 'three'
+import { BoxGeometry, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial } from 'three'
 import { createFeeding, ration, setSatiety, clearCooldown, PELLET_RADIUS } from '../src/fish/feeding.ts'
 import { mouth, touchesLips } from '../src/fish/fishMouth.ts'
 
@@ -152,6 +152,38 @@ test('自放石块和水草取自网格，底砂升高和撤去景物后随之�
   const clean = garden.habitat(layout.heights)
   assert.equal(clean.floor(0, 0), 0.5)
   assert.equal(clean.plants(1, 0.35), 0)
+})
+test('拱桥下的空隙可穿行：分层 floor 只统计鱼身高度之下的实心面', () => {
+  const heights = makeHeights()
+  const material = new MeshBasicMaterial()
+  // 合成拱门：两根柱 x=±0.45（0~0.9 高），横梁 y 0.9~1.05。旧的单层
+  // 最大值投影会把梁下 0.7 单位的空隙当成实心柱，锦鲤在洞里反复触发脱困。
+  const box = (w, h, d, x, y, z) => {
+    const geometry = new BoxGeometry(w, h, d)
+    geometry.translate(x, y, z)
+    geometry.setAttribute(
+      'info',
+      new Float32BufferAttribute(new Float32Array(geometry.attributes.position.count).fill(1), 1),
+    )
+    return new Mesh(geometry, material)
+  }
+  const parts = [
+    box(0.14, 0.9, 0.18, -0.45, 0.45, 0),
+    box(0.14, 0.9, 0.18, 0.45, 0.45, 0),
+    box(1.06, 0.15, 0.18, 0, 0.975, 0),
+  ].map((mesh) => ({ mesh }))
+  const habitat = buildHabitat(heights, parts)
+  const ground = buildHabitat(heights, []).floor(0, 0)
+  assert(Math.abs(habitat.floor(0, 0, 0.5) - ground) < 0.03, '梁下查询应返回底砂')
+  assert(Math.abs(habitat.floor(0, 0, 0.95) - 0.9) < 0.05, '梁底是独立的一层实心面')
+  assert(habitat.floor(0, 0) > 1.0, '无高度查询返回最高实心面（旧语义）')
+  // 锦鲤体型从拱门西侧直穿到东侧，全程不触发脱困。
+  const koi = createSwimmer({ x: -0.8, y: 0.55, z: 0, yaw: 0, size: 0.48, pace: 0.24, seed: 1 })
+  koi.nextChoice = 9
+  for (let i = 0; i < 6 / dt; i++) stepSchool([koi], dt, habitat)
+  assert(koi.x > 0.5, '锦鲤应从拱下穿过，实际 x=' + koi.x.toFixed(2))
+  assert.equal(koi.escapeFor, 0, '穿行期间不应触发脱困')
+  material.dispose()
 })
 test('附近的鱼发现颗粒并吃下，吞咽后暂时停止追食', () => {
   const f = fish(-0.43, 0)

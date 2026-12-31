@@ -15,7 +15,7 @@ import {
   SkinnedMesh,
   Vector3,
 } from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { createGLTFLoader } from '../src/gltfLoader.ts'
 import { createBoundFish, measureFish } from '../src/fish/modelRuntime.ts'
 import { detectSpineRig, swallowedPosition } from '../src/fish/fishRig.ts'
 import { createSwimmer, stepSchool } from '../src/fish/swimming.ts'
@@ -40,8 +40,8 @@ test('霓虹灯鱼 GLB 保持轻量并符合导入规范', () => {
 })
 
 // Node 中跳过图片解码（材质以基础材质替身）。模型、蒙皮和形态键都由
-// 与游戏相同的加载器读取。
-const loader = new GLTFLoader().register((parser) => ({
+// 与游戏相同的加载器读取（含 meshopt 解码器，模型经压缩管线打包）。
+const loader = createGLTFLoader().register((parser) => ({
   name: 'TestMaterials',
   loadMaterial: async (i) => new MeshBasicMaterial({ name: parser.json.materials[i].name }),
 }))

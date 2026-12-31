@@ -192,7 +192,8 @@ export function createBoundFish(
     update(fish, dt) {
       if (mode === 'spine') return updateRig(fish, dt)
       if (mode === 'wave') {
-        wave.uPhase.value = fish.phase
+        // 卷绕到 0..2π：sin 以 2π 为周期，长跑时 float32 精度不退化。
+        wave.uPhase.value = fish.phase % (Math.PI * 2)
         wave.uTurn.value = fish.turn
         return
       }

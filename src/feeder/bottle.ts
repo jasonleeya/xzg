@@ -1,6 +1,6 @@
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { handModel } from '../resources.ts'
+import { createGLTFLoader } from '../gltfLoader.ts'
 
 // 瓶贴绕瓶身重复两次，让从两侧都能看见锦鲤。不同饲料使用不同的色带。
 function labelMap() {
@@ -59,7 +59,7 @@ function surface(group, profile, material, segments = 48) {
 
 // 坐标以毫米绘制。瓶口在局部原点，整组绕出口轻转，撒粮时不会改变落点。
 export async function makeBottle() {
-  const { scene: hand } = await new GLTFLoader().loadAsync(handModel)
+  const { scene: hand } = await createGLTFLoader().loadAsync(handModel)
   // 模型内保存了指甲、肤色和握持时的接触阴影，使用非金属表面保留顶点色。
   hand.traverse((node) => {
     const mesh = node as THREE.Mesh

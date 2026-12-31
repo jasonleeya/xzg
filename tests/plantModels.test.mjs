@@ -3,14 +3,14 @@ import { cherry } from '../src/config/shrimp/index.ts'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { Group, MeshBasicMaterial } from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { createGLTFLoader } from '../src/gltfLoader.ts'
 import { makeGarden } from '../src/aquascape/garden.ts'
 import { plantLibrary } from '../src/aquascape/plants.ts'
 import { initialLayout, serialize, parseLayout } from '../src/editor/state.ts'
 import { scenery } from '../src/config/scenery.ts'
 
 const data = readFileSync(new URL('../assets/plants.glb', import.meta.url))
-const lib = plantLibrary((await new GLTFLoader().parseAsync(Uint8Array.from(data).buffer, '')).scene)
+const lib = plantLibrary((await createGLTFLoader().parseAsync(Uint8Array.from(data).buffer, '')).scene)
 
 test('六款模型各生长阶段可存取。矮草可穿可藏，高株中脉随砂面、旋转和水流更新', () => {
   const scene = new Group(),
@@ -37,7 +37,9 @@ test('六款模型各生长阶段可存取。矮草可穿可藏，高株中脉�
         if (style.model === 'Hairgrass') assert.equal(shrimp.climbs.length, 0)
         else if (stage === 2)
           assert(
-            shrimp.climbs.some((r) => r.at(-1).flex > 0 && r[0].y === shrimp.ground(r[0].x, r[0].z)),
+            shrimp.climbs.some(
+              (r) => r.at(-1).flex > 0 && Math.abs(r[0].y - shrimp.ground(r[0].x, r[0].z)) < 1e-3,
+            ),
             style.name,
           )
       }

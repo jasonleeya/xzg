@@ -1,11 +1,11 @@
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { images, plantModel, icons as ICONS } from './resources.ts'
+import { createGLTFLoader } from './gltfLoader.ts'
 import { plantLibrary } from './aquascape/plants.ts'
 import { createHistory } from './editor/state.ts'
 import { heightAt } from './editor/terrain.ts'
 import { createEditor } from './editor/controller.ts'
-import { makeWater, time } from './water/optics.ts'
+import { makeWater, time, wrapPhases, stepRipples } from './water/optics.ts'
 import { roomScene } from './room.ts'
 import { materialSystem } from './water/materials.ts'
 import { makeGarden } from './aquascape/garden.ts'
@@ -60,8 +60,10 @@ async function start() {
   // 图片与手部模型的开发、发布路径都由 Vite 解析。
   // 鱼模型体积最大（下载加高分辨率解码），先于贴图启动，两路并行。
   const system = materialSystem({})
-  const templatesPromise = loadFishModels(new GLTFLoader(), system.shared)
-  const plantsPromise = new GLTFLoader().loadAsync(plantModel).then(({ scene }) => plantLibrary(scene))
+  const templatesPromise = loadFishModels(createGLTFLoader(), system.shared)
+  const plantsPromise = createGLTFLoader()
+    .loadAsync(plantModel)
+    .then(({ scene }) => plantLibrary(scene))
   const loader = new THREE.TextureLoader()
   const textures: Record<string, THREE.Texture> = {}
   await Promise.all(
@@ -214,6 +216,9 @@ async function start() {
     if (live || dirty) {
       if (import.meta.env.DEV) debugPanel.beginFrame()
       if (live) time.value += dt
+      // 着色器消费的是卷绕相位与涟漪年龄，time 原始值只在 JS 侧累加。
+      wrapPhases(time.value)
+      stepRipples(time.value)
       dirty = false
       // 相机仍在缓动时保持下一帧绘制，包括暂停状态下的机位切换。
       if (controls.move(dt)) dirty = true
@@ -257,5 +262,7 @@ async function start() {
   canvas.addEventListener('webglcontextrestored', () => location.reload())
   tick(last)
   $('splash').classList.add('done')
+  // 开发期性能探针：调试脚本通过 CDP 采样并读取 renderer.info。
+  if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__renderer = gl
 }
 start().catch(fail)
